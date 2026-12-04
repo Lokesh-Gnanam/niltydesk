@@ -1,0 +1,115 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- Helper Functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function memberPath(orgId, uid) {
+      return /databases/$(database)/documents/organizations/$(orgId)/members/$(uid);
+    }
+
+    function isOrgMember(orgId) {
+      return isSignedIn() && exists(memberPath(orgId, request.auth.uid));
+    }
+
+    function memberRole(orgId) {
+      return get(memberPath(orgId, request.auth.uid)).data.role;
+    }
+
+    function isCEO(orgId) {
+      return isOrgMember(orgId) && memberRole(orgId) == 'CEO';
+    }
+
+    function isCEOOrAdmin(orgId) {
+      return isOrgMember(orgId) && (memberRole(orgId) == 'CEO' || memberRole(orgId) == 'ADMIN');
+    }
+
+    // --- User Organization Membership Index ---
+    match /users/{uid} {
+      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    // --- Multi-Tenant Organizations ---
+    match /organizations/{orgId} {
+      // Members can read their org; authenticated users can check existence during onboarding
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && !exists(/databases/$(database)/documents/organizations/$(orgId));
+      allow update: if isCEOOrAdmin(orgId);
+      allow delete: if isCEO(orgId);
+
+      // Members subcollection
+      match /members/{uid} {
+        allow read: if isOrgMember(orgId);
+
+        // Allow self-bootstrap during workspace creation/join, or CEO/Admin invite
+        allow create: if isSignedIn() && (
+          request.auth.uid == uid || isCEOOrAdmin(orgId)
+        );
+
+        // CEO can update any member; members can only update their own online/lastSeen presence without changing role
+        allow update: if isCEO(orgId) || (
+          isOrgMember(orgId)
+          && request.auth.uid == uid
+          && request.resource.data.role == resource.data.role
+        );
+
+        allow delete: if isCEO(orgId);
+      }
+
+      // Time Logs subcollection (Format: {uid}_{YYYY-MM-DD})
+      match /time_logs/{logId} {
+        allow read: if isOrgMember(orgId);
+        allow create: if isOrgMember(orgId)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.date is string
+          && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && logId == request.auth.uid + '_' + request.resource.data.date;
+        allow update: if isOrgMember(orgId)
+          && resource.data.uid == request.auth.uid
+          && request.resource.data.uid == request.auth.uid;
+        allow delete: if isCEO(orgId);
+      }
+
+      // Tasks subcollection (Strict Assignee Lock)
+      match /tasks/{taskId} {
+        allow read: if isOrgMember(orgId);
+        allow create: if isCEOOrAdmin(orgId);
+        allow delete: if isCEOOrAdmin(orgId);
+
+        // Strict Assignee Lock:
+        // Only users in resource.data.assignedTo (or CEO) can update a task's status (including to COMPLETED).
+        // Admins who are not assigned can still edit metadata as long as status is unchanged.
+        allow update: if isOrgMember(orgId) && (
+          isCEO(orgId)
+          || (
+            request.auth.uid in resource.data.assignedTo
+            && request.resource.data.assignedTo == resource.data.assignedTo
+            && request.resource.data.createdBy == resource.data.createdBy
+          )
+          || (
+            isCEOOrAdmin(orgId)
+            && request.resource.data.status == resource.data.status
+            && request.resource.data.completedAt == resource.data.completedAt
+            && request.resource.data.completedBy == resource.data.completedBy
+          )
+        );
+      }
+
+      // Clients & Payment Ledger subcollection
+      match /clients/{clientId} {
+        allow read, create, update: if isOrgMember(orgId);
+        allow delete: if isCEOOrAdmin(orgId);
+      }
+
+      // Quotations & Invoices subcollection
+      match /documents/{docId} {
+        allow read, create, update: if isOrgMember(orgId);
+        allow delete: if isCEOOrAdmin(orgId);
+      }
+    }
+  }
+}
