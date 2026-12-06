@@ -66,9 +66,7 @@ export const SettingsPage: React.FC = () => {
   }
 
   const canEdit =
-    currentMember?.role === 'CEO' ||
-    currentMember?.role === 'ADMIN' ||
-    Boolean(currentMember?.isSuperAdmin);
+    currentMember?.role === 'CEO' || Boolean(currentMember?.isSuperAdmin);
 
   const handleLogoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -424,7 +422,7 @@ export const SettingsPage: React.FC = () => {
           </div>
         ) : (
           <p className="text-xs text-[#89043D] font-medium">
-            Only CEO or Admin roles can modify organization billing settings.
+            Only the CEO can modify organization settings and branding.
           </p>
         )}
       </form>

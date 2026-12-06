@@ -24,6 +24,7 @@ interface SidebarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onOpenNewOrgModal: () => void;
+  onOpenManageOrgsModal: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -32,12 +33,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   mobileOpen,
   onCloseMobile,
   onOpenNewOrgModal,
+  onOpenManageOrgsModal,
 }) => {
   const { user, binding, signOut } = useAuth();
   const { activeOrg, organizations, switchOrg, currentMember } = useOrg();
 
-  const isCEOOrHead =
+  const isCEO =
     currentMember?.role === 'CEO' ||
+    binding?.role === 'CEO' ||
     Boolean(currentMember?.isSuperAdmin) ||
     Boolean(binding?.isSuperAdmin);
 
@@ -52,7 +55,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'attendance', label: 'Attendance & Hours', icon: Clock, visible: true },
     { id: 'documents', label: 'Quotes & Invoices', icon: FileText, visible: true },
     { id: 'clients', label: 'Clients & Ledger', icon: Users, visible: true },
-    { id: 'team', label: 'Team & Roles', icon: ShieldCheck, visible: isCEOOrHead },
+    { id: 'team', label: 'Team & Roles', icon: ShieldCheck, visible: isCEO },
     { id: 'settings', label: 'Org Settings', icon: Settings, visible: true },
   ];
 
@@ -95,12 +98,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           </div>
 
-          {/* Organization Indicator / Switcher (Only Super-Admin / CEO can switch/create tenants) */}
+          {/* Organization Indicator / Switcher (Strictly CEO Only) */}
           <div className="px-4 py-3 border-b border-white/10">
-            <div className="text-[10px] uppercase tracking-wider text-white/50 font-semibold mb-1.5 px-1">
-              Workspace Tenant
+            <div className="flex items-center justify-between mb-1.5 px-1">
+              <span className="text-[10px] uppercase tracking-wider text-white/50 font-semibold">
+                Workspace Tenant
+              </span>
+              {isCEO && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenManageOrgsModal();
+                    onCloseMobile();
+                  }}
+                  className="text-[10px] font-semibold text-[#E5E8B6] hover:underline"
+                >
+                  Manage
+                </button>
+              )}
             </div>
-            {isCEOOrHead && (organizations.length > 1 || binding?.isSuperAdmin) ? (
+            {isCEO ? (
               <div className="relative">
                 <Building2 className="w-4 h-4 text-[#E3DFFF] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <select
@@ -108,6 +125,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   onChange={(e) => {
                     if (e.target.value === '__new__') {
                       onOpenNewOrgModal();
+                      onCloseMobile();
+                    } else if (e.target.value === '__manage__') {
+                      onOpenManageOrgsModal();
+                      onCloseMobile();
                     } else {
                       switchOrg(e.target.value);
                     }
@@ -120,11 +141,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       {org.name} ({org.plan.toUpperCase()})
                     </option>
                   ))}
-                  {binding?.isSuperAdmin && (
-                    <option value="__new__" className="text-[#89043D] font-semibold">
-                      + Onboard Client Org...
-                    </option>
-                  )}
+                  <option value="__new__" className="text-[#89043D] font-semibold">
+                    + Create New Organization...
+                  </option>
+                  <option value="__manage__" className="text-[#1C3041] font-semibold">
+                    ⚙ Manage / Delete Tenants...
+                  </option>
                 </select>
                 <ChevronDown className="w-3.5 h-3.5 text-white/60 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>

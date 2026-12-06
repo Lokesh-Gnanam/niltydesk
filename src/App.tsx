@@ -9,6 +9,7 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { CreateTaskModal } from './components/CreateTaskModal';
+import { ManageTenantsModal } from './components/ManageTenantsModal';
 import { NewTenantModal } from './components/NewTenantModal';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
@@ -27,6 +28,7 @@ const WorkspaceShell: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
   const [newTenantOpen, setNewTenantOpen] = useState(false);
+  const [manageTenantsOpen, setManageTenantsOpen] = useState(false);
 
   if (loading) {
     return (
@@ -52,6 +54,7 @@ const WorkspaceShell: React.FC = () => {
           mobileOpen={mobileNavOpen}
           onCloseMobile={() => setMobileNavOpen(false)}
           onOpenNewOrgModal={() => setNewTenantOpen(true)}
+          onOpenManageOrgsModal={() => setManageTenantsOpen(true)}
         />
 
         <div className="flex-1 flex flex-col min-w-0">
@@ -75,7 +78,10 @@ const WorkspaceShell: React.FC = () => {
             {activeTab === 'documents' && <InvoicesQuotations />}
             {activeTab === 'clients' && <Clients />}
             {activeTab === 'team' && (
-              <TeamRoles onOpenNewOrgModal={() => setNewTenantOpen(true)} />
+              <TeamRoles
+                onOpenNewOrgModal={() => setNewTenantOpen(true)}
+                onOpenManageOrgsModal={() => setManageTenantsOpen(true)}
+              />
             )}
             {activeTab === 'settings' && <SettingsPage />}
           </main>
@@ -92,6 +98,12 @@ const WorkspaceShell: React.FC = () => {
       <NewTenantModal
         open={newTenantOpen}
         onClose={() => setNewTenantOpen(false)}
+      />
+
+      <ManageTenantsModal
+        open={manageTenantsOpen}
+        onClose={() => setManageTenantsOpen(false)}
+        onOpenCreateOrg={() => setNewTenantOpen(true)}
       />
     </div>
   );

@@ -13,6 +13,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { createFirebaseAuthUserAsAdmin, db } from '../lib/firebase';
 import {
@@ -185,6 +186,11 @@ interface OrgContextValue {
   timeLogs: TimeLog[];
   orgLoading: boolean;
   createTenantOrg: (input: CreateTenantOrgInput) => Promise<string>;
+  updateTenantOrg: (
+    orgId: string,
+    updates: { name?: string; subdomain?: string; plan?: OrgPlan }
+  ) => Promise<void>;
+  deleteTenantOrg: (orgId: string) => Promise<void>;
   switchOrg: (orgId: string) => void;
   updateCompanyProfile: (updates: Partial<CompanyProfile> & { name?: string }) => Promise<void>;
   provisionTeamMember: (input: ProvisionMemberInput) => Promise<void>;
@@ -258,7 +264,7 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async function loadOrgs() {
       if (!db || !binding) return;
       try {
-        if (binding.isSuperAdmin) {
+        if (binding.isSuperAdmin || binding.role === 'CEO') {
           const snap = await getDocs(collection(db, 'organizations'));
           const all: Organization[] = snap.docs.map((d) => {
             const data = d.data();
@@ -474,9 +480,10 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Subscribe to /user_directory only for CEO / Super-Admin
     let unsubDir = () => {};
     if (binding.role === 'CEO' || binding.isSuperAdmin) {
-      const dirQuery = binding.isSuperAdmin
-        ? collection(db, 'user_directory')
-        : query(collection(db, 'user_directory'), where('orgId', '==', orgId));
+      const dirQuery =
+        binding.isSuperAdmin || binding.role === 'CEO'
+          ? collection(db, 'user_directory')
+          : query(collection(db, 'user_directory'), where('orgId', '==', orgId));
       unsubDir = onSnapshot(dirQuery, (snap) => {
         const entries: UserDirectoryEntry[] = snap.docs.map((d) => {
           const data = d.data();
@@ -557,8 +564,13 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const createTenantOrg = useCallback(
     async (input: CreateTenantOrgInput): Promise<string> => {
-      if (!user || (!binding?.isSuperAdmin && currentMember?.role !== 'CEO')) {
-        throw new Error('Only CEO / Super-Admin can onboard client organizations.');
+      if (
+        !user ||
+        (!binding?.isSuperAdmin &&
+          binding?.role !== 'CEO' &&
+          currentMember?.role !== 'CEO')
+      ) {
+        throw new Error('Only CEO can create and manage workspace organizations.');
       }
       const cleanSub =
         input.subdomain
@@ -621,9 +633,159 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const createdOrg = { ...newOrg, id: finalOrgId };
       setFbOrgs((prev) => [...prev, createdOrg]);
       setFbActiveOrgId(finalOrgId);
+      setFbActiveOrg(createdOrg);
       return finalOrgId;
     },
     [user, binding, currentMember, isDemoMode]
+  );
+
+  const updateTenantOrg = useCallback(
+    async (
+      orgId: string,
+      updates: { name?: string; subdomain?: string; plan?: OrgPlan }
+    ) => {
+      if (
+        !user ||
+        (!binding?.isSuperAdmin &&
+          binding?.role !== 'CEO' &&
+          currentMember?.role !== 'CEO')
+      ) {
+        throw new Error('Only CEO can update workspace organizations.');
+      }
+
+      const cleanUpdates: Partial<Organization> = {};
+      if (updates.name !== undefined) cleanUpdates.name = updates.name.trim();
+      if (updates.subdomain !== undefined) {
+        cleanUpdates.subdomain = updates.subdomain
+          .toLowerCase()
+          .replace(/[^a-z0-9-_]/g, '')
+          .slice(0, 24);
+      }
+      if (updates.plan !== undefined) cleanUpdates.plan = updates.plan;
+
+      if (isDemoMode) {
+        setDemoStore((prev) => {
+          const bucket = prev.orgs[orgId];
+          if (!bucket) return prev;
+          return {
+            ...prev,
+            orgs: {
+              ...prev.orgs,
+              [orgId]: {
+                ...bucket,
+                org: { ...bucket.org, ...cleanUpdates },
+              },
+            },
+          };
+        });
+        return;
+      }
+
+      if (!db) return;
+      await updateDoc(doc(db, 'organizations', orgId), cleanUpdates);
+      setFbOrgs((prev) =>
+        prev.map((o) => (o.id === orgId ? { ...o, ...cleanUpdates } : o))
+      );
+      if (fbActiveOrg?.id === orgId) {
+        setFbActiveOrg((prev) => (prev ? { ...prev, ...cleanUpdates } : prev));
+      }
+    },
+    [user, binding, currentMember, isDemoMode, fbActiveOrg?.id]
+  );
+
+  const deleteTenantOrg = useCallback(
+    async (orgId: string) => {
+      if (
+        !user ||
+        (!binding?.isSuperAdmin &&
+          binding?.role !== 'CEO' &&
+          currentMember?.role !== 'CEO')
+      ) {
+        throw new Error('Only CEO can delete workspace organizations.');
+      }
+      if (organizations.length <= 1) {
+        throw new Error('Cannot delete the only remaining organization.');
+      }
+      if (orgId === 'nilty_hq') {
+        throw new Error('Primary headquarters workspace (nilty_hq) cannot be deleted.');
+      }
+
+      const fallbackOrg =
+        organizations.find((o) => o.id === 'nilty_hq' && o.id !== orgId) ||
+        organizations.find((o) => o.id !== orgId);
+
+      if (isDemoMode) {
+        setDemoStore((prev) => {
+          const { [orgId]: _removed, ...restOrgs } = prev.orgs;
+          const nextActiveId =
+            prev.activeOrgId === orgId
+              ? fallbackOrg?.id || Object.keys(restOrgs)[0] || 'nilty_hq'
+              : prev.activeOrgId;
+          return {
+            ...prev,
+            activeOrgId: nextActiveId,
+            directory: prev.directory.filter(
+              (d) => d.orgId !== orgId || d.isSuperAdmin
+            ),
+            orgs: restOrgs,
+          };
+        });
+        return;
+      }
+
+      if (!db) return;
+
+      // Clean up subcollections and non-super-admin directory entries belonging to this org
+      const subcollections = [
+        'members',
+        'tasks',
+        'clients',
+        'documents',
+        'time_logs',
+      ] as const;
+
+      const refsToDelete = [];
+      for (const sub of subcollections) {
+        const snap = await getDocs(collection(db, 'organizations', orgId, sub));
+        for (const d of snap.docs) {
+          refsToDelete.push(d.ref);
+        }
+      }
+
+      const dirSnap = await getDocs(
+        query(collection(db, 'user_directory'), where('orgId', '==', orgId))
+      );
+      for (const d of dirSnap.docs) {
+        if (!d.data()?.isSuperAdmin) {
+          refsToDelete.push(d.ref);
+        }
+      }
+
+      // Commit deletions in batches of 400
+      for (let i = 0; i < refsToDelete.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const ref of refsToDelete.slice(i, i + 400)) {
+          batch.delete(ref);
+        }
+        await batch.commit();
+      }
+
+      await deleteDoc(doc(db, 'organizations', orgId));
+
+      setFbOrgs((prev) => prev.filter((o) => o.id !== orgId));
+      if (fbActiveOrgId === orgId && fallbackOrg) {
+        setFbActiveOrgId(fallbackOrg.id);
+        setFbActiveOrg(fallbackOrg);
+      }
+    },
+    [
+      user,
+      binding,
+      currentMember,
+      organizations,
+      isDemoMode,
+      fbActiveOrgId,
+    ]
   );
 
   const switchOrg = useCallback(
@@ -1815,6 +1977,8 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         timeLogs,
         orgLoading,
         createTenantOrg,
+        updateTenantOrg,
+        deleteTenantOrg,
         switchOrg,
         updateCompanyProfile,
         provisionTeamMember,

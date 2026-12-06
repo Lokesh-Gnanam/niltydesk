@@ -14,9 +14,13 @@ import { MemberRole, UserDirectoryEntry } from '../types';
 
 interface TeamRolesProps {
   onOpenNewOrgModal: () => void;
+  onOpenManageOrgsModal: () => void;
 }
 
-export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
+export const TeamRoles: React.FC<TeamRolesProps> = ({
+  onOpenNewOrgModal,
+  onOpenManageOrgsModal,
+}) => {
   const { user, binding } = useAuth();
   const {
     activeOrg,
@@ -24,10 +28,14 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
     members,
     directoryEntries,
     currentMember,
+    switchOrg,
+    deleteTenantOrg,
     provisionTeamMember,
     updateMemberRole,
     revokeMemberAccess,
   } = useOrg();
+  const [confirmDeleteOrgId, setConfirmDeleteOrgId] = useState<string | null>(null);
+  const [deletingOrgId, setDeletingOrgId] = useState<string | null>(null);
 
   const orgOptions = useMemo(() => {
     if (organizations.length > 0) return organizations;
@@ -165,16 +173,23 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
           </div>
         </div>
 
-        {binding?.isSuperAdmin && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenManageOrgsModal}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-colors"
+          >
+            <Building2 className="w-4 h-4 text-[#E5E8B6]" />
+            <span>Manage Tenants ({organizations.length})</span>
+          </button>
           <button
             type="button"
             onClick={onOpenNewOrgModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#89043D] hover:bg-[#6f0331] text-white text-xs font-semibold transition-colors"
           >
-            <Building2 className="w-4 h-4 text-[#E5E8B6]" />
-            <span>Onboard Client Organization</span>
+            <span>+ Create Organization</span>
           </button>
-        )}
+        </div>
       </div>
 
       {notice && (
@@ -305,6 +320,119 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
           </button>
         </div>
       </form>
+
+      {/* Workspace Tenants (CEO Only) */}
+      <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-sm overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#3D3A4B]/10 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display font-bold text-sm text-[#1C3041]">
+              Workspace Tenants (CEO Only)
+            </h3>
+            <p className="text-[11px] text-[#3D3A4B]/70">
+              Create, switch, or delete client tenant organizations
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenManageOrgsModal}
+            className="text-xs font-semibold text-[#89043D] hover:underline"
+          >
+            Open Tenant Manager
+          </button>
+        </div>
+
+        <div className="divide-y divide-[#3D3A4B]/10">
+          {orgOptions.map((org) => {
+            const isActive = org.id === activeOrg?.id;
+            const isHQ = org.id === 'nilty_hq';
+            const isConfirming = confirmDeleteOrgId === org.id;
+            const isDeleting = deletingOrgId === org.id;
+
+            return (
+              <div
+                key={org.id}
+                className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#E3DFFF]/15"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-sm text-[#1C3041]">
+                      {org.name}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#E3DFFF] text-[#1C3041] text-[10px] font-bold uppercase">
+                      {org.plan}
+                    </span>
+                    {isActive && (
+                      <span className="px-2 py-0.5 rounded bg-[#E5E8B6] text-[#1C3041] text-[10px] font-bold">
+                        ACTIVE
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#3D3A4B]/70 mt-0.5 break-all">
+                    Org ID: <code>{org.id}</code> · {org.subdomain}.nilty.vercel.app
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {!isActive && (
+                    <button
+                      type="button"
+                      onClick={() => switchOrg(org.id)}
+                      className="px-3 py-1.5 rounded-lg bg-[#1C3041] text-white text-xs font-semibold"
+                    >
+                      Switch
+                    </button>
+                  )}
+                  {!isHQ && !isConfirming && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteOrgId(org.id)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#89043D]/30 text-[#89043D] hover:bg-[#89043D]/10 text-xs font-semibold"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                  {isConfirming && (
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteOrgId(null)}
+                        className="px-2.5 py-1 rounded-lg border border-[#3D3A4B]/20 text-xs font-semibold text-[#3D3A4B]"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={async () => {
+                          setErrorMsg(null);
+                          setDeletingOrgId(org.id);
+                          try {
+                            await deleteTenantOrg(org.id);
+                            setNotice(`Deleted organization "${org.name}".`);
+                            setConfirmDeleteOrgId(null);
+                          } catch (err) {
+                            setErrorMsg(
+                              err instanceof Error
+                                ? err.message
+                                : 'Failed to delete organization.'
+                            );
+                          } finally {
+                            setDeletingOrgId(null);
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-[#89043D] text-white text-xs font-semibold"
+                      >
+                        {isDeleting ? 'Deleting...' : 'Confirm Delete'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-sm overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[#3D3A4B]/10 flex items-center justify-between">

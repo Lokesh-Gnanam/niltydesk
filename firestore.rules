@@ -25,7 +25,10 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      return isDirectoryMember() && dirData().isSuperAdmin == true;
+      return isDirectoryMember() && (
+        dirData().isSuperAdmin == true
+        || dirData().role == 'CEO'
+      );
     }
 
     function memberPath(orgId, uid) {
@@ -110,7 +113,7 @@ service cloud.firestore {
         )
       );
 
-      allow update: if isCEOOrAdmin(orgId) || isSuperAdmin();
+      allow update: if isCEO(orgId) || isSuperAdmin();
       allow delete: if isSuperAdmin();
 
       // Members subcollection
