@@ -16,6 +16,7 @@ import { ActiveTab } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { useOrg } from '../contexts/OrgContext';
 import { getInitials } from '../lib/formatters';
+import { formatRoleLabel } from '../lib/roles';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -177,7 +178,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="inline-block px-1.5 py-0.2 rounded bg-[#89043D] text-[10px] font-bold uppercase tracking-wide text-white">
-                  {currentMember?.role || 'MEMBER'}
+                  {currentMember?.role ? formatRoleLabel(currentMember.role) : 'Member'}
                 </span>
                 <span className="text-[11px] text-white/60 truncate">
                   {activeOrg?.subdomain}.nilty.vercel.app

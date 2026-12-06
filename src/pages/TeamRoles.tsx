@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useOrg } from '../contexts/OrgContext';
+import { ALL_ROLES, formatRoleLabel } from '../lib/roles';
 import { MemberRole } from '../types';
 
 interface TeamRolesProps {
@@ -28,12 +29,14 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
   } = useOrg();
 
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [designation, setDesignation] = useState('');
   const [orgId, setOrgId] = useState(activeOrg?.id || 'nilty_hq');
   const [role, setRole] = useState<MemberRole>('MEMBER');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const isCEOOrHead =
     currentMember?.role === 'CEO' ||
@@ -48,7 +51,7 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
           CEO / Head Access Required
         </h2>
         <p className="text-xs text-[#3D3A4B]/75 mt-1">
-          Only the CEO or Super-Admin can provision accounts and assign roles.
+          Only the CEO or Super-Admin can create users and assign roles.
         </p>
       </div>
     );
@@ -57,23 +60,32 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
   const handleProvision = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !name.trim()) return;
+    setErrorMsg(null);
     setSaving(true);
     try {
       await provisionTeamMember({
         email,
+        password: password.trim() || undefined,
         name,
         designation,
         orgId: orgId || activeOrg?.id || 'nilty_hq',
         role,
       });
       setNotice(
-        `Provisioned ${email.trim().toLowerCase()} as ${role}. They can now sign in with credentials created in Firebase Console.`
+        password.trim()
+          ? `Created Firebase account for ${email.trim().toLowerCase()} with role ${formatRoleLabel(role)}. They can sign in immediately.`
+          : `Provisioned ${email.trim().toLowerCase()} as ${formatRoleLabel(role)}. Their UID binds on first sign-in.`
       );
       setEmail('');
+      setPassword('');
       setName('');
       setDesignation('');
       setRole('MEMBER');
       window.setTimeout(() => setNotice(null), 5000);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message.replace('Firebase: ', '') : 'Failed to create user.'
+      );
     } finally {
       setSaving(false);
     }
@@ -89,13 +101,12 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
           </div>
           <div>
             <h2 className="font-display font-bold text-base">
-              Closed Access Directory &amp; Role Assignment
+              Firebase User Creation &amp; Role Assignment
             </h2>
             <p className="text-xs text-[#E3DFFF]/80 mt-0.5 max-w-2xl">
-              Step 1: Create the user&apos;s Email &amp; Password in{' '}
-              <strong>Firebase Console → Authentication → Users</strong>. Step 2: Assign
-              their role &amp; organization below so their UID binds automatically on first
-              login.
+              Create Email + Password accounts directly in Firebase Authentication below (or
+              bind users you already added in Firebase Console) and switch roles live across
+              CEO, Admin, HR Manager, Manager, and Member.
             </p>
           </div>
         </div>
@@ -119,6 +130,12 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
         </div>
       )}
 
+      {errorMsg && (
+        <div className="px-4 py-3 rounded-xl bg-[#89043D]/10 border border-[#89043D]/30 text-[#89043D] text-xs font-semibold">
+          {errorMsg}
+        </div>
+      )}
+
       {/* Provision User Form */}
       <form
         onSubmit={handleProvision}
@@ -127,24 +144,11 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
         <div className="flex items-center gap-2">
           <UserPlus className="w-4 h-4 text-[#89043D]" />
           <h3 className="font-display font-bold text-sm text-[#1C3041]">
-            Assign Role to Pre-Created Firebase User
+            Create User via Firebase &amp; Assign Role
           </h3>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div>
-            <label className="block text-xs font-semibold text-[#1C3041] mb-1">
-              Firebase Auth Email *
-            </label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="dev@nilty.tech"
-              className="w-full px-3 py-2 rounded-xl border border-[#3D3A4B]/20 text-xs"
-            />
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div>
             <label className="block text-xs font-semibold text-[#1C3041] mb-1">
               Full Name *
@@ -160,13 +164,39 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
           </div>
           <div>
             <label className="block text-xs font-semibold text-[#1C3041] mb-1">
+              Work Email *
+            </label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="kabir@nilty.tech"
+              className="w-full px-3 py-2 rounded-xl border border-[#3D3A4B]/20 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#1C3041] mb-1">
+              Login Password (min 6 chars, optional if in Console)
+            </label>
+            <input
+              type="password"
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Set user password"
+              className="w-full px-3 py-2 rounded-xl border border-[#3D3A4B]/20 text-xs"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-[#1C3041] mb-1">
               Designation
             </label>
             <input
               type="text"
               value={designation}
               onChange={(e) => setDesignation(e.target.value)}
-              placeholder="Backend Engineer"
+              placeholder="HR Manager / Senior Engineer"
               className="w-full px-3 py-2 rounded-xl border border-[#3D3A4B]/20 text-xs"
             />
           </div>
@@ -195,9 +225,11 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
               onChange={(e) => setRole(e.target.value as MemberRole)}
               className="w-full px-3 py-2 rounded-xl border border-[#3D3A4B]/20 text-xs bg-white font-semibold"
             >
-              <option value="MEMBER">MEMBER</option>
-              <option value="ADMIN">ADMIN</option>
-              <option value="CEO">CEO</option>
+              {ALL_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {formatRoleLabel(r)}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -209,7 +241,13 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#89043D] hover:bg-[#6f0331] disabled:opacity-50 text-white text-xs font-semibold shadow-sm"
           >
             <UserPlus className="w-3.5 h-3.5" />
-            <span>{saving ? 'Provisioning...' : 'Save to Authorized Directory'}</span>
+            <span>
+              {saving
+                ? 'Creating & Assigning...'
+                : password.trim()
+                  ? 'Create Firebase User & Assign Role'
+                  : 'Assign Role to Pre-Created User'}
+            </span>
           </button>
         </div>
       </form>
@@ -232,7 +270,7 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
                 <th className="px-5 py-3">User &amp; Email</th>
                 <th className="px-5 py-3">Organization</th>
                 <th className="px-5 py-3">Binding Status</th>
-                <th className="px-5 py-3">Role</th>
+                <th className="px-5 py-3">Role (Live Switch)</th>
                 <th className="px-5 py-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -283,9 +321,11 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
                         aria-label={`Role for ${entry.email}`}
                         className="px-2.5 py-1 rounded-lg border border-[#3D3A4B]/20 bg-white font-bold text-[#1C3041] disabled:opacity-60"
                       >
-                        <option value="CEO">CEO</option>
-                        <option value="ADMIN">ADMIN</option>
-                        <option value="MEMBER">MEMBER</option>
+                        {ALL_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {formatRoleLabel(r)}
+                          </option>
+                        ))}
                       </select>
                     </td>
 

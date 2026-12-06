@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { X, Check, Calendar, Flag, Users } from 'lucide-react';
+import { X, Check, Calendar, Flag, Users, Lock } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { useOrg } from '../contexts/OrgContext';
 import { TaskPriority } from '../types';
 import { getInitials, getOffsetDateKey } from '../lib/formatters';
+import { canAssignTaskTo, formatRoleLabel } from '../lib/roles';
 
 interface CreateTaskModalProps {
   open: boolean;
@@ -10,7 +12,8 @@ interface CreateTaskModalProps {
 }
 
 export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ open, onClose }) => {
-  const { members, createTask } = useOrg();
+  const { user } = useAuth();
+  const { members, currentMember, createTask } = useOrg();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -20,6 +23,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ open, onClose 
   const [saving, setSaving] = useState(false);
 
   if (!open) return null;
+
+  const creatorRole = currentMember?.role;
 
   const toggleMember = (uid: string) => {
     setAssignedTo((prev) =>
@@ -57,7 +62,9 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ open, onClose 
           <div>
             <h2 className="font-display font-bold text-base">Assign New Task</h2>
             <p className="text-xs text-[#E3DFFF]/75">
-              Only selected assignees (and CEO) can move this task across columns
+              {creatorRole === 'CEO'
+                ? 'As CEO, you can assign tasks to Admins, HR Managers, Managers, and Members.'
+                : `As ${creatorRole ? formatRoleLabel(creatorRole) : 'Lead'}, you can assign tasks to lower-tier team members.`}
             </p>
           </div>
           <button
@@ -138,18 +145,32 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ open, onClose 
                 {assignedTo.length} selected
               </span>
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto p-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1">
               {members.map((m) => {
                 const selected = assignedTo.includes(m.uid);
+                const eligible = canAssignTaskTo(
+                  creatorRole,
+                  m.role,
+                  m.uid === user?.uid
+                );
+
                 return (
                   <button
                     key={m.uid}
                     type="button"
-                    onClick={() => toggleMember(m.uid)}
+                    disabled={!eligible}
+                    onClick={() => eligible && toggleMember(m.uid)}
+                    title={
+                      eligible
+                        ? `Assign to ${m.name}`
+                        : `Your role (${creatorRole}) cannot assign tasks to ${formatRoleLabel(m.role)}`
+                    }
                     className={`flex items-center justify-between p-2.5 rounded-xl border text-left transition-all ${
-                      selected
-                        ? 'bg-[#E3DFFF]/70 border-[#1C3041] text-[#1C3041]'
-                        : 'bg-white border-[#3D3A4B]/15 hover:bg-[#E3DFFF]/25'
+                      !eligible
+                        ? 'bg-slate-50 border-[#3D3A4B]/10 opacity-55 cursor-not-allowed'
+                        : selected
+                          ? 'bg-[#E3DFFF]/70 border-[#1C3041] text-[#1C3041]'
+                          : 'bg-white border-[#3D3A4B]/15 hover:bg-[#E3DFFF]/25'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -159,26 +180,30 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ open, onClose 
                       <div className="min-w-0">
                         <div className="text-xs font-semibold truncate">{m.name}</div>
                         <div className="text-[10px] text-[#3D3A4B]/70 truncate">
-                          {m.role} · {m.designation}
+                          {formatRoleLabel(m.role)} · {m.designation}
                         </div>
                       </div>
                     </div>
-                    <div
-                      className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${
-                        selected
-                          ? 'bg-[#89043D] text-white'
-                          : 'border border-[#3D3A4B]/30'
-                      }`}
-                    >
-                      {selected && <Check className="w-3 h-3" />}
-                    </div>
+                    {!eligible ? (
+                      <Lock className="w-3.5 h-3.5 text-[#3D3A4B]/50 shrink-0" />
+                    ) : (
+                      <div
+                        className={`w-4 h-4 rounded flex items-center justify-center shrink-0 ${
+                          selected
+                            ? 'bg-[#89043D] text-white'
+                            : 'border border-[#3D3A4B]/30'
+                        }`}
+                      >
+                        {selected && <Check className="w-3 h-3" />}
+                      </div>
+                    )}
                   </button>
                 );
               })}
             </div>
             {assignedTo.length === 0 && (
               <p className="text-[11px] text-[#89043D] mt-1">
-                Select at least one assignee to enforce Kanban status ownership.
+                Select at least one eligible assignee to enforce Kanban status ownership.
               </p>
             )}
           </div>

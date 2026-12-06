@@ -3,6 +3,7 @@ import { Menu, Plus, FilePlus2 } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { SessionTrackerState } from '../hooks/useSessionTracker';
 import { useOrg } from '../contexts/OrgContext';
+import { canRoleCreateTasks } from '../lib/roles';
 
 interface TopBarProps {
   activeTab: ActiveTab;
@@ -53,9 +54,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const { currentMember } = useOrg();
   const meta = TAB_META[activeTab];
   const canCreateTask =
-    currentMember?.role === 'CEO' ||
-    currentMember?.role === 'ADMIN' ||
-    Boolean(currentMember?.isSuperAdmin);
+    canRoleCreateTasks(currentMember?.role) || Boolean(currentMember?.isSuperAdmin);
 
   return (
     <header className="no-print sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-[#3D3A4B]/15 px-4 sm:px-6 py-3.5">

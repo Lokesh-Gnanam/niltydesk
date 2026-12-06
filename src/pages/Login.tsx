@@ -7,9 +7,12 @@ import {
   Sparkles,
   CheckCircle2,
   ShieldAlert,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { DEMO_MEMBERS } from '../lib/demoData';
+import { formatRoleLabel } from '../lib/roles';
 
 export const Login: React.FC = () => {
   const {
@@ -23,6 +26,7 @@ export const Login: React.FC = () => {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -149,16 +153,24 @@ export const Login: React.FC = () => {
               <div className="relative">
                 <Lock className="w-4 h-4 text-[#3D3A4B]/50 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => {
                     clearError();
                     setPassword(e.target.value);
                   }}
-                  placeholder="••••••••"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#3D3A4B]/20 text-sm focus:outline-none focus:ring-2 focus:ring-[#89043D]/30 focus:border-[#89043D]"
+                  placeholder="Enter your password"
+                  className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-[#3D3A4B]/20 text-sm focus:outline-none focus:ring-2 focus:ring-[#89043D]/30 focus:border-[#89043D]"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#3D3A4B]/50 hover:text-[#1C3041]"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
@@ -188,7 +200,7 @@ export const Login: React.FC = () => {
                   >
                     <div className="font-semibold truncate">{m.name}</div>
                     <div className="text-[10px] opacity-75">
-                      {m.role} · {m.email}
+                      {formatRoleLabel(m.role)} · {m.email}
                     </div>
                   </button>
                 ))}

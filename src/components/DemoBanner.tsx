@@ -2,11 +2,11 @@ import React from 'react';
 import { Sparkles, RotateCcw, Users, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useOrg } from '../contexts/OrgContext';
-import { DEMO_MEMBERS } from '../lib/demoData';
+import { formatRoleLabel } from '../lib/roles';
 
 export const DemoBanner: React.FC = () => {
   const { isDemoMode, user, switchDemoUser, testUnauthorizedDemoVisitor } = useAuth();
-  const { resetDemoData } = useOrg();
+  const { members, resetDemoData } = useOrg();
 
   if (!isDemoMode) return null;
 
@@ -32,9 +32,9 @@ export const DemoBanner: React.FC = () => {
             aria-label="Switch demo user role"
             className="bg-white/10 border border-white/20 text-white rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#E3DFFF]"
           >
-            {DEMO_MEMBERS.map((m) => (
+            {members.map((m) => (
               <option key={m.uid} value={m.uid} className="text-[#1C3041]">
-                {m.name} ({m.role})
+                {m.name} ({formatRoleLabel(m.role)})
               </option>
             ))}
           </select>

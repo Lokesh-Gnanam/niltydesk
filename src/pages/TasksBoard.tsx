@@ -13,6 +13,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useOrg } from '../contexts/OrgContext';
 import { TaskItem, TaskPriority, TaskStatus } from '../types';
 import { formatShortDate, getInitials } from '../lib/formatters';
+import { canRoleCreateTasks, formatRoleLabel } from '../lib/roles';
 
 interface TasksBoardProps {
   onOpenCreateTask: () => void;
@@ -39,7 +40,7 @@ export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
   const [lockNotice, setLockNotice] = useState<string | null>(null);
 
   const isCEO = currentMember?.role === 'CEO' || Boolean(binding?.isSuperAdmin);
-  const isCEOOrAdmin = isCEO || currentMember?.role === 'ADMIN';
+  const canCreateTasks = canRoleCreateTasks(currentMember?.role) || isCEO;
 
   const canModifyTask = (task: TaskItem): boolean => {
     if (!user) return false;
@@ -110,7 +111,7 @@ export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
             <option value="ALL">All Assignees</option>
             {members.map((m) => (
               <option key={m.uid} value={m.uid}>
-                {m.name} ({m.role})
+                {m.name} ({formatRoleLabel(m.role)})
               </option>
             ))}
           </select>
@@ -124,7 +125,7 @@ export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
           </div>
         </div>
 
-        {isCEOOrAdmin && (
+        {canCreateTasks && (
           <button
             type="button"
             onClick={onOpenCreateTask}
@@ -233,7 +234,7 @@ export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
                                         <span>Locked</span>
                                       </span>
                                     )}
-                                    {isCEOOrAdmin && (
+                                    {canCreateTasks && (
                                       <button
                                         type="button"
                                         onClick={() => deleteTask(task.id)}
