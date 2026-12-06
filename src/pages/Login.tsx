@@ -1,11 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ShieldCheck,
   Mail,
   Lock,
   ArrowRight,
   Sparkles,
-  CheckCircle2,
   ShieldAlert,
   Eye,
   EyeOff,
@@ -13,6 +11,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { DEMO_MEMBERS } from '../lib/demoData';
 import { formatRoleLabel } from '../lib/roles';
+import { NiltyLoader } from '../components/NiltyLoader';
 
 export const Login: React.FC = () => {
   const {
@@ -28,6 +27,16 @@ export const Login: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [introLoading, setIntroLoading] = useState(!authError);
+
+  useEffect(() => {
+    if (authError) {
+      setIntroLoading(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setIntroLoading(false), 950);
+    return () => window.clearTimeout(timer);
+  }, [authError]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,84 +50,59 @@ export const Login: React.FC = () => {
     }
   };
 
+  if (introLoading) {
+    return (
+      <NiltyLoader
+        label="NiltyDesk"
+        sublabel="Preparing authorized workspace portal..."
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#E3DFFF]/30 flex flex-col lg:flex-row">
-      {/* Left Brand Panel */}
-      <div className="lg:w-5/12 bg-[#1C3041] text-white p-8 sm:p-12 flex flex-col justify-between relative overflow-hidden">
-        <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#89043D]/25 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-[#E3DFFF]/15 blur-3xl pointer-events-none" />
+    <div className="min-h-screen relative overflow-hidden bg-gradient-to-br from-[#F7F6FF] via-[#FFFFFF] to-[#E3DFFF]/65 flex items-center justify-center p-5 sm:p-8">
+      {/* Subtle Ambient Atmospheric Orbs */}
+      <div className="pointer-events-none fixed -top-32 -left-32 w-96 h-96 rounded-full bg-[#E3DFFF]/80 blur-3xl" />
+      <div className="pointer-events-none fixed -bottom-36 -right-28 w-[28rem] h-[28rem] rounded-full bg-[#89043D]/10 blur-3xl" />
+      <div className="pointer-events-none fixed top-1/3 right-1/4 w-72 h-72 rounded-full bg-[#1C3041]/5 blur-3xl" />
 
-        <div className="relative z-10">
-          <div className="mb-10 flex items-center justify-between gap-4">
-            <div className="inline-flex items-center bg-white rounded-2xl px-4 py-2.5 shadow-lg">
-              <img
-                src="/niltydesk-logo.png"
-                alt="NiltyDesk"
-                className="h-11 w-auto object-contain"
-              />
-            </div>
-            <span className="text-xs font-semibold text-[#E3DFFF]/80 hidden sm:inline">
-              desk.nilty.vercel.app
-            </span>
-          </div>
+      {submitting && (
+        <NiltyLoader
+          overlay
+          label="Verifying Credentials"
+          sublabel="Binding workspace permissions & session log..."
+        />
+      )}
 
-          <h1 className="font-display font-extrabold text-3xl sm:text-4xl leading-tight mb-4">
-            Invite-only operations platform for high-trust teams.
-          </h1>
-          <p className="text-sm text-white/75 leading-relaxed mb-8">
-            Engineered for <strong className="text-white">Nilty Technologies</strong> with closed
-            administrator-provisioned access, strict multi-tenant <code className="text-[#E3DFFF]">orgId</code>{' '}
-            isolation, and Spark-tier optimization.
-          </p>
-
-          <div className="space-y-3 text-sm">
-            {[
-              'Closed invite-only sign-in with automatic UID & role binding',
-              '5-minute heartbeat attendance & login/logout session logs',
-              'Strict assignee-locked Kanban board with CEO oversight',
-              'Live A4 Quotation & Invoice PDF engine + client ledger',
-            ].map((item) => (
-              <div key={item} className="flex items-start gap-2.5 text-white/85">
-                <CheckCircle2 className="w-4 h-4 text-[#E5E8B6] shrink-0 mt-0.5" />
-                <span>{item}</span>
-              </div>
-            ))}
+      <div className="relative z-10 w-full max-w-[440px] animate-nilty-reveal">
+        {/* Top Accent Pill */}
+        <div className="flex justify-center mb-5">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 backdrop-blur-md border border-[#3D3A4B]/10 shadow-sm text-[11px] font-semibold text-[#1C3041]">
+            <span className="w-2 h-2 rounded-full bg-[#89043D] animate-pulse" />
+            <span>desk.nilty.vercel.app</span>
           </div>
         </div>
 
-        <div className="relative z-10 mt-10 pt-6 border-t border-white/10 text-xs text-white/60 flex items-center justify-between">
-          <span>Multi-Tenant SaaS · Closed Access</span>
-          <span className="px-2 py-0.5 rounded bg-white/10 text-[#E3DFFF]">Spark Ready</span>
-        </div>
-      </div>
-
-      {/* Right Sign-In Card (Strictly Login-Only) */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-md bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-xl p-7 sm:p-8">
-          <div className="mb-5 pb-4 border-b border-[#3D3A4B]/10 flex items-center justify-between">
+        {/* Premium Centered Sign-In Card */}
+        <div className="bg-white/95 backdrop-blur-xl rounded-3xl border border-[#3D3A4B]/15 shadow-[0_24px_60px_-15px_rgba(28,48,65,0.16)] p-7 sm:p-9">
+          <div className="flex flex-col items-center text-center mb-7 pb-6 border-b border-[#3D3A4B]/10">
             <img
               src="/niltydesk-logo.png"
               alt="NiltyDesk"
-              className="h-10 w-auto object-contain"
+              className="h-12 w-auto object-contain mb-4"
             />
-            <div className="w-9 h-9 rounded-xl bg-[#E3DFFF] flex items-center justify-center text-[#1C3041]">
-              <ShieldCheck className="w-5 h-5 text-[#89043D]" />
-            </div>
-          </div>
-
-          <div className="mb-6">
-            <h2 className="font-display font-bold text-2xl text-[#1C3041]">
+            <h1 className="font-display font-bold text-2xl text-[#1C3041] tracking-tight">
               Authorized Sign In
-            </h2>
+            </h1>
             <p className="text-xs text-[#3D3A4B]/75 mt-1">
-              Enter your administrator-provisioned credentials
+              Enter your administrator-provisioned credentials to continue
             </p>
           </div>
 
           {authError && (
             <div
               role="alert"
-              className="mb-5 p-3.5 rounded-xl bg-[#89043D]/10 border border-[#89043D]/35 text-xs text-[#89043D] font-semibold flex items-start gap-2.5"
+              className="mb-5 p-3.5 rounded-2xl bg-[#89043D]/10 border border-[#89043D]/30 text-xs text-[#89043D] font-semibold flex items-start gap-2.5"
             >
               <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{authError}</span>
@@ -130,8 +114,8 @@ export const Login: React.FC = () => {
               <label className="block text-xs font-semibold text-[#1C3041] mb-1.5">
                 Work Email
               </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-[#3D3A4B]/50 absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="relative group">
+                <Mail className="w-4 h-4 text-[#3D3A4B]/45 group-focus-within:text-[#89043D] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="email"
                   required
@@ -141,7 +125,7 @@ export const Login: React.FC = () => {
                     setEmail(e.target.value);
                   }}
                   placeholder="name@nilty.tech"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-[#3D3A4B]/20 text-sm focus:outline-none focus:ring-2 focus:ring-[#89043D]/30 focus:border-[#89043D]"
+                  className="w-full pl-10 pr-3.5 py-3 rounded-xl border border-[#3D3A4B]/20 bg-[#FAFAFE] focus:bg-white text-sm text-[#1C3041] focus:outline-none focus:ring-2 focus:ring-[#89043D]/25 focus:border-[#89043D] transition-all"
                 />
               </div>
             </div>
@@ -150,8 +134,8 @@ export const Login: React.FC = () => {
               <label className="block text-xs font-semibold text-[#1C3041] mb-1.5">
                 Password
               </label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-[#3D3A4B]/50 absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="relative group">
+                <Lock className="w-4 h-4 text-[#3D3A4B]/45 group-focus-within:text-[#89043D] transition-colors absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
@@ -161,12 +145,12 @@ export const Login: React.FC = () => {
                     setPassword(e.target.value);
                   }}
                   placeholder="Enter your password"
-                  className="w-full pl-9 pr-10 py-2.5 rounded-xl border border-[#3D3A4B]/20 text-sm focus:outline-none focus:ring-2 focus:ring-[#89043D]/30 focus:border-[#89043D]"
+                  className="w-full pl-10 pr-10 py-3 rounded-xl border border-[#3D3A4B]/20 bg-[#FAFAFE] focus:bg-white text-sm text-[#1C3041] focus:outline-none focus:ring-2 focus:ring-[#89043D]/25 focus:border-[#89043D] transition-all"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#3D3A4B]/50 hover:text-[#1C3041]"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#3D3A4B]/45 hover:text-[#1C3041] transition-colors"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -177,7 +161,7 @@ export const Login: React.FC = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#89043D] hover:bg-[#6f0331] disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors shadow-sm"
+              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#89043D] to-[#A6074B] hover:from-[#6f0331] hover:to-[#89043D] disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-all shadow-[0_10px_24px_-6px_rgba(137,4,61,0.45)]"
             >
               <span>{submitting ? 'Verifying Access...' : 'Sign In to Workspace'}</span>
               <ArrowRight className="w-4 h-4" />
@@ -185,7 +169,7 @@ export const Login: React.FC = () => {
           </form>
 
           {isDemoMode && (
-            <div className="mt-6 p-4 rounded-xl bg-[#E3DFFF]/50 border border-[#3D3A4B]/15 space-y-2.5">
+            <div className="mt-6 p-4 rounded-2xl bg-[#E3DFFF]/45 border border-[#3D3A4B]/15 space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs font-bold text-[#1C3041]">
                 <Sparkles className="w-3.5 h-3.5 text-[#89043D]" />
                 <span>Demo Mode Provisioned Accounts</span>
@@ -196,7 +180,7 @@ export const Login: React.FC = () => {
                     key={m.uid}
                     type="button"
                     onClick={() => switchDemoUser(m.uid)}
-                    className="text-left px-2.5 py-2 rounded-lg bg-white hover:bg-[#1C3041] hover:text-white border border-[#3D3A4B]/15 text-xs transition-colors"
+                    className="text-left px-2.5 py-2 rounded-xl bg-white hover:bg-[#1C3041] hover:text-white border border-[#3D3A4B]/15 text-xs transition-colors"
                   >
                     <div className="font-semibold truncate">{m.name}</div>
                     <div className="text-[10px] opacity-75">
@@ -208,7 +192,7 @@ export const Login: React.FC = () => {
               <button
                 type="button"
                 onClick={testUnauthorizedDemoVisitor}
-                className="w-full py-1.5 px-3 rounded-lg border border-[#89043D]/30 bg-white hover:bg-[#89043D]/10 text-[11px] font-semibold text-[#89043D] transition-colors"
+                className="w-full py-1.5 px-3 rounded-xl border border-[#89043D]/30 bg-white hover:bg-[#89043D]/10 text-[11px] font-semibold text-[#89043D] transition-colors"
               >
                 Simulate Unauthorized Visitor Login Guard
               </button>
@@ -216,8 +200,8 @@ export const Login: React.FC = () => {
           )}
 
           {/* Mandatory Restricted Access Footer Note */}
-          <div className="mt-6 pt-5 border-t border-[#3D3A4B]/15 text-center">
-            <p className="text-xs text-[#3D3A4B]/80 leading-relaxed">
+          <div className="mt-6 pt-5 border-t border-[#3D3A4B]/10 text-center">
+            <p className="text-xs text-[#3D3A4B]/75 leading-relaxed">
               Access restricted to authorized personnel. Contact your administrator for
               credentials.
             </p>

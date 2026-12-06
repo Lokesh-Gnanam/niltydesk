@@ -4,6 +4,7 @@ import { OrgProvider } from './contexts/OrgContext';
 import { useSessionTracker } from './hooks/useSessionTracker';
 import { ActiveTab } from './types';
 import { DemoBanner } from './components/DemoBanner';
+import { NiltyLoader } from './components/NiltyLoader';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { CreateTaskModal } from './components/CreateTaskModal';
@@ -28,16 +29,10 @@ const WorkspaceShell: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#E3DFFF]/35 flex flex-col items-center justify-center gap-3">
-        <img
-          src="/favicon.png"
-          alt="NiltyDesk"
-          className="w-14 h-14 object-contain animate-pulse"
-        />
-        <div className="text-xs font-semibold text-[#1C3041]">
-          Verifying NiltyDesk Access...
-        </div>
-      </div>
+      <NiltyLoader
+        label="NiltyDesk"
+        sublabel="Verifying workspace access..."
+      />
     );
   }
 
