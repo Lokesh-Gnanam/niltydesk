@@ -5,7 +5,27 @@ service cloud.firestore {
 
     // --- Helper Functions ---
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.email != null;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function dirPath(email) {
+      return /databases/$(database)/documents/user_directory/$(email);
+    }
+
+    function isDirectoryMember() {
+      return isSignedIn() && exists(dirPath(authEmail()));
+    }
+
+    function dirData() {
+      return get(dirPath(authEmail())).data;
+    }
+
+    function isSuperAdmin() {
+      return isDirectoryMember() && dirData().isSuperAdmin == true;
     }
 
     function memberPath(orgId, uid) {
@@ -28,41 +48,98 @@ service cloud.firestore {
       return isOrgMember(orgId) && (memberRole(orgId) == 'CEO' || memberRole(orgId) == 'ADMIN');
     }
 
-    // --- User Organization Membership Index ---
-    match /users/{uid} {
-      allow read, write: if isSignedIn() && request.auth.uid == uid;
+    // --- Closed Invite-Only User Directory (/user_directory/{email}) ---
+    match /user_directory/{email} {
+      // Users can check their own email entry on login; CEO/Super-Admin can view their org roster
+      allow read: if isSignedIn() && (
+        authEmail() == email
+        || isSuperAdmin()
+        || (resource != null && isCEO(resource.data.orgId))
+      );
+
+      // Only Super-Admin or org CEO can provision users (plus initial nilty_hq head bootstrap)
+      allow create: if isSignedIn() && (
+        isSuperAdmin()
+        || (
+          isCEO(request.resource.data.orgId)
+          && request.resource.data.isSuperAdmin == false
+        )
+        || (
+          !exists(/databases/$(database)/documents/organizations/nilty_hq)
+          && authEmail() == email
+          && request.resource.data.orgId == 'nilty_hq'
+          && request.resource.data.role == 'CEO'
+          && request.resource.data.isSuperAdmin == true
+        )
+      );
+
+      // CEO/Super-Admin can update roles; invited user can only bind their uid & lastLoginAt
+      allow update: if isSignedIn() && (
+        isSuperAdmin()
+        || (isCEO(resource.data.orgId) && request.resource.data.isSuperAdmin == resource.data.isSuperAdmin)
+        || (
+          authEmail() == email
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.orgId == resource.data.orgId
+          && request.resource.data.isSuperAdmin == resource.data.isSuperAdmin
+        )
+      );
+
+      allow delete: if isSignedIn() && (
+        isSuperAdmin()
+        || (resource != null && isCEO(resource.data.orgId))
+      );
     }
 
-    // --- Multi-Tenant Organizations ---
+    // --- Multi-Tenant Organizations (/organizations/{orgId}) ---
     match /organizations/{orgId} {
-      // Members can read their org; authenticated users can check existence during onboarding
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && !exists(/databases/$(database)/documents/organizations/$(orgId));
-      allow update: if isCEOOrAdmin(orgId);
-      allow delete: if isCEO(orgId);
+      // Zero public reads: only provisioned org members or Super-Admin can read
+      allow read: if isOrgMember(orgId) || isSuperAdmin();
+
+      // Only Super-Admin can create client organizations (plus initial nilty_hq bootstrap)
+      allow create: if isSignedIn() && (
+        isSuperAdmin()
+        || (
+          orgId == 'nilty_hq'
+          && !exists(/databases/$(database)/documents/organizations/nilty_hq)
+        )
+      );
+
+      allow update: if isCEO(orgId) || isSuperAdmin();
+      allow delete: if isSuperAdmin();
 
       // Members subcollection
       match /members/{uid} {
-        allow read: if isOrgMember(orgId);
+        allow read: if isOrgMember(orgId) || isSuperAdmin();
 
-        // Allow self-bootstrap during workspace creation/join, or CEO/Admin invite
+        // Provisioned user binds their uid on 1st login matching /user_directory/{email}
+        // OR CEO/Super-Admin creates/updates member doc
         allow create: if isSignedIn() && (
-          request.auth.uid == uid || isCEOOrAdmin(orgId)
+          isSuperAdmin()
+          || isCEO(orgId)
+          || (
+            request.auth.uid == uid
+            && isDirectoryMember()
+            && dirData().orgId == orgId
+            && request.resource.data.role == dirData().role
+            && request.resource.data.isSuperAdmin == dirData().isSuperAdmin
+          )
         );
 
-        // CEO can update any member; members can only update their own online/lastSeen presence without changing role
-        allow update: if isCEO(orgId) || (
+        // CEO/Super-Admin can update roles; members can only update their online/lastSeen presence
+        allow update: if isSuperAdmin() || isCEO(orgId) || (
           isOrgMember(orgId)
           && request.auth.uid == uid
           && request.resource.data.role == resource.data.role
+          && request.resource.data.isSuperAdmin == resource.data.isSuperAdmin
         );
 
-        allow delete: if isCEO(orgId);
+        allow delete: if isSuperAdmin() || isCEO(orgId);
       }
 
       // Time Logs subcollection (Format: {uid}_{YYYY-MM-DD})
       match /time_logs/{logId} {
-        allow read: if isOrgMember(orgId);
+        allow read: if isOrgMember(orgId) || isSuperAdmin();
         allow create: if isOrgMember(orgId)
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.date is string
@@ -71,20 +148,21 @@ service cloud.firestore {
         allow update: if isOrgMember(orgId)
           && resource.data.uid == request.auth.uid
           && request.resource.data.uid == request.auth.uid;
-        allow delete: if isCEO(orgId);
+        allow delete: if isCEO(orgId) || isSuperAdmin();
       }
 
       // Tasks subcollection (Strict Assignee Lock)
       match /tasks/{taskId} {
-        allow read: if isOrgMember(orgId);
-        allow create: if isCEOOrAdmin(orgId);
-        allow delete: if isCEOOrAdmin(orgId);
+        allow read: if isOrgMember(orgId) || isSuperAdmin();
+        allow create: if isCEOOrAdmin(orgId) || isSuperAdmin();
+        allow delete: if isCEOOrAdmin(orgId) || isSuperAdmin();
 
-        // Strict Assignee Lock:
-        // Only users in resource.data.assignedTo (or CEO) can update a task's status (including to COMPLETED).
-        // Admins who are not assigned can still edit metadata as long as status is unchanged.
-        allow update: if isOrgMember(orgId) && (
+        // Strict Completion Lock:
+        // Only users whose uid is inside resource.data.assignedTo (or CEO / Super-Admin)
+        // can update a task's status (including to COMPLETED).
+        allow update: if (isOrgMember(orgId) || isSuperAdmin()) && (
           isCEO(orgId)
+          || isSuperAdmin()
           || (
             request.auth.uid in resource.data.assignedTo
             && request.resource.data.assignedTo == resource.data.assignedTo
@@ -101,14 +179,14 @@ service cloud.firestore {
 
       // Clients & Payment Ledger subcollection
       match /clients/{clientId} {
-        allow read, create, update: if isOrgMember(orgId);
-        allow delete: if isCEOOrAdmin(orgId);
+        allow read, create, update: if isOrgMember(orgId) || isSuperAdmin();
+        allow delete: if isCEOOrAdmin(orgId) || isSuperAdmin();
       }
 
       // Quotations & Invoices subcollection
       match /documents/{docId} {
-        allow read, create, update: if isOrgMember(orgId);
-        allow delete: if isCEOOrAdmin(orgId);
+        allow read, create, update: if isOrgMember(orgId) || isSuperAdmin();
+        allow delete: if isCEOOrAdmin(orgId) || isSuperAdmin();
       }
     }
   }

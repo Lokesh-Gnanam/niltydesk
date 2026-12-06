@@ -5,6 +5,7 @@ import {
   Clock,
   FileText,
   Users,
+  ShieldCheck,
   Settings,
   LogOut,
   Building2,
@@ -24,19 +25,6 @@ interface SidebarProps {
   onOpenNewOrgModal: () => void;
 }
 
-const NAV_ITEMS: Array<{
-  id: ActiveTab;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-  { id: 'tasks', label: 'Kanban Tasks', icon: Kanban },
-  { id: 'attendance', label: 'Team & Hours', icon: Clock },
-  { id: 'documents', label: 'Quotes & Invoices', icon: FileText },
-  { id: 'clients', label: 'Clients & Ledger', icon: Users },
-  { id: 'settings', label: 'Org Settings', icon: Settings },
-];
-
 export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   onSelectTab,
@@ -44,8 +32,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   onOpenNewOrgModal,
 }) => {
-  const { user, signOut } = useAuth();
+  const { user, binding, signOut } = useAuth();
   const { activeOrg, organizations, switchOrg, currentMember } = useOrg();
+
+  const isCEOOrHead =
+    currentMember?.role === 'CEO' ||
+    Boolean(currentMember?.isSuperAdmin) ||
+    Boolean(binding?.isSuperAdmin);
+
+  const navItems: Array<{
+    id: ActiveTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    visible?: boolean;
+  }> = [
+    { id: 'dashboard', label: 'Overview', icon: LayoutDashboard, visible: true },
+    { id: 'tasks', label: 'Kanban Tasks', icon: Kanban, visible: true },
+    { id: 'attendance', label: 'Attendance & Hours', icon: Clock, visible: true },
+    { id: 'documents', label: 'Quotes & Invoices', icon: FileText, visible: true },
+    { id: 'clients', label: 'Clients & Ledger', icon: Users, visible: true },
+    { id: 'team', label: 'Team & Roles', icon: ShieldCheck, visible: isCEOOrHead },
+    { id: 'settings', label: 'Org Settings', icon: Settings, visible: true },
+  ];
 
   const handleNav = (id: ActiveTab) => {
     onSelectTab(id);
@@ -68,19 +76,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         <div className="flex flex-col flex-1 overflow-y-auto">
           {/* Brand Header */}
-          <div className="px-5 py-5 flex items-center justify-between border-b border-white/10">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#89043D] flex items-center justify-center shadow-md font-display font-extrabold text-white tracking-tight">
-                N
-              </div>
-              <div>
-                <div className="font-display font-bold text-base tracking-tight leading-none text-white">
-                  NiltyDesk
-                </div>
-                <div className="text-[11px] text-[#E3DFFF]/75 mt-1">
-                  Agency Operations OS
-                </div>
-              </div>
+          <div className="px-4 py-4 flex items-center justify-between border-b border-white/10">
+            <div className="bg-white rounded-xl px-3 py-2 shadow-sm flex items-center justify-center flex-1 mr-2">
+              <img
+                src="/niltydesk-logo.png"
+                alt="NiltyDesk"
+                className="h-9 w-auto max-w-[170px] object-contain"
+              />
             </div>
             <button
               type="button"
@@ -92,63 +94,74 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           </div>
 
-          {/* Multi-Tenant Org Switcher */}
+          {/* Organization Indicator / Switcher (Only Super-Admin / CEO can switch/create tenants) */}
           <div className="px-4 py-3 border-b border-white/10">
             <div className="text-[10px] uppercase tracking-wider text-white/50 font-semibold mb-1.5 px-1">
-              Active Workspace
+              Workspace Tenant
             </div>
-            <div className="relative">
-              <Building2 className="w-4 h-4 text-[#E3DFFF] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <select
-                value={activeOrg?.id || ''}
-                onChange={(e) => {
-                  if (e.target.value === '__new__') {
-                    onOpenNewOrgModal();
-                  } else {
-                    switchOrg(e.target.value);
-                  }
-                }}
-                aria-label="Switch organization workspace"
-                className="w-full appearance-none bg-white/10 hover:bg-white/15 border border-white/15 rounded-lg pl-8 pr-8 py-2 text-xs font-medium text-white focus:outline-none focus:ring-2 focus:ring-[#E3DFFF]/40 cursor-pointer"
-              >
-                {organizations.map((org) => (
-                  <option key={org.id} value={org.id} className="text-[#1C3041]">
-                    {org.name} ({org.plan.toUpperCase()})
-                  </option>
-                ))}
-                <option value="__new__" className="text-[#89043D] font-semibold">
-                  + Spin Up New Tenant Org...
-                </option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-white/60 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            {isCEOOrHead && (organizations.length > 1 || binding?.isSuperAdmin) ? (
+              <div className="relative">
+                <Building2 className="w-4 h-4 text-[#E3DFFF] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <select
+                  value={activeOrg?.id || ''}
+                  onChange={(e) => {
+                    if (e.target.value === '__new__') {
+                      onOpenNewOrgModal();
+                    } else {
+                      switchOrg(e.target.value);
+                    }
+                  }}
+                  aria-label="Switch organization workspace"
+                  className="w-full appearance-none bg-white/10 hover:bg-white/15 border border-white/15 rounded-lg pl-8 pr-8 py-2 text-xs font-medium text-white focus:outline-none focus:ring-2 focus:ring-[#E3DFFF]/40 cursor-pointer"
+                >
+                  {organizations.map((org) => (
+                    <option key={org.id} value={org.id} className="text-[#1C3041]">
+                      {org.name} ({org.plan.toUpperCase()})
+                    </option>
+                  ))}
+                  {binding?.isSuperAdmin && (
+                    <option value="__new__" className="text-[#89043D] font-semibold">
+                      + Onboard Client Org...
+                    </option>
+                  )}
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-white/60 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 bg-white/10 border border-white/15 rounded-lg px-3 py-2 text-xs font-semibold text-white">
+                <Building2 className="w-4 h-4 text-[#E3DFFF] shrink-0" />
+                <span className="truncate">{activeOrg?.name || 'Nilty Technologies'}</span>
+              </div>
+            )}
           </div>
 
           {/* Navigation Links */}
           <nav className="px-3 py-4 space-y-1 flex-1">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNav(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-[#E3DFFF] text-[#1C3041] font-semibold shadow-sm'
-                      : 'text-white/80 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  <Icon
-                    className={`w-4 h-4 ${
-                      isActive ? 'text-[#89043D]' : 'text-[#E3DFFF]/80'
+            {navItems
+              .filter((i) => i.visible)
+              .map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNav(item.id)}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                      isActive
+                        ? 'bg-[#E3DFFF] text-[#1C3041] font-semibold shadow-sm'
+                        : 'text-white/80 hover:bg-white/10 hover:text-white'
                     }`}
-                  />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+                  >
+                    <Icon
+                      className={`w-4 h-4 ${
+                        isActive ? 'text-[#89043D]' : 'text-[#E3DFFF]/80'
+                      }`}
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
           </nav>
         </div>
 

@@ -20,11 +20,11 @@ import {
 } from '../lib/formatters';
 import { ActiveTab } from '../types';
 
-interface DashboardPageProps {
+interface DashboardProps {
   onNavigate: (tab: ActiveTab) => void;
 }
 
-export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ onNavigate }) => {
   const { activeOrg, members, tasks, clients, documents, timeLogs } = useOrg();
 
   const todayKey = getTodayDateKey();
@@ -156,7 +156,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
 
       {/* Main Split Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Team Live Attendance Snapshot */}
         <div className="lg:col-span-7 bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-sm overflow-hidden">
           <div className="px-5 py-4 border-b border-[#3D3A4B]/10 flex items-center justify-between">
             <div>
@@ -164,7 +163,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                 CEO Attendance &amp; Active Hours
               </h3>
               <p className="text-xs text-[#3D3A4B]/70">
-                Live presence &amp; today&apos;s accumulated hours ({todayKey})
+                First login, last heartbeat &amp; today&apos;s hours ({todayKey})
               </p>
             </div>
             <button
@@ -172,7 +171,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
               onClick={() => onNavigate('attendance')}
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#89043D] hover:underline"
             >
-              <span>Full Monitor</span>
+              <span>Full Attendance Logs</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -221,16 +220,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                       </span>
                     </div>
                     <div className="text-[11px] text-[#3D3A4B]/65 mt-0.5">
-                      {todayLog ? `In ${formatTimeOnly(todayLog.clockIn)}` : 'Not clocked in'}
+                      {todayLog ? `In ${formatTimeOnly(todayLog.firstLoginAt)}` : 'Not logged in'}
                     </div>
                   </div>
                 </div>
               );
             })}
+            {members.length === 0 && (
+              <div className="p-6 text-center text-xs text-[#3D3A4B]/60">
+                No team members provisioned in this organization yet.
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Priority Tasks & Client Receivables */}
+        {/* Recent Tasks & Client Receivables */}
         <div className="lg:col-span-5 space-y-6">
           <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-sm overflow-hidden">
             <div className="px-5 py-4 border-b border-[#3D3A4B]/10 flex items-center justify-between">
@@ -306,9 +310,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate }) => {
                     <div className="text-xs font-semibold text-[#1C3041] truncate">
                       {client.companyName}
                     </div>
-                    <div className="text-[11px] text-[#3D3A4B]/70">
-                      {client.clientName}
-                    </div>
+                    <div className="text-[11px] text-[#3D3A4B]/70">{client.clientName}</div>
                   </div>
                   <div className="text-right shrink-0">
                     {client.paymentStatus === 'SETTLED' ? (

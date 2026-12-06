@@ -1,11 +1,11 @@
 import React from 'react';
-import { Sparkles, RotateCcw, Users } from 'lucide-react';
+import { Sparkles, RotateCcw, Users, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useOrg } from '../contexts/OrgContext';
 import { DEMO_MEMBERS } from '../lib/demoData';
 
 export const DemoBanner: React.FC = () => {
-  const { isDemoMode, user, switchDemoUser } = useAuth();
+  const { isDemoMode, user, switchDemoUser, testUnauthorizedDemoVisitor } = useAuth();
   const { resetDemoData } = useOrg();
 
   if (!isDemoMode) return null;
@@ -18,11 +18,11 @@ export const DemoBanner: React.FC = () => {
           Interactive Demo Mode
         </span>
         <span className="text-white/80">
-          Firebase <code className="px-1 py-0.5 rounded bg-white/10 text-[#E3DFFF]">.env</code> keys not configured — running locally with Nilty Technologies seed data.
+          Firebase <code className="px-1 py-0.5 rounded bg-white/10 text-[#E3DFFF]">.env</code> keys not configured — running locally with invite-only seed roster.
         </span>
       </div>
 
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2 flex-wrap">
         <label className="flex items-center gap-1.5 text-white/80">
           <Users className="w-3.5 h-3.5 text-[#E3DFFF]" />
           <span className="hidden sm:inline">Switch Role:</span>
@@ -39,6 +39,16 @@ export const DemoBanner: React.FC = () => {
             ))}
           </select>
         </label>
+
+        <button
+          type="button"
+          onClick={testUnauthorizedDemoVisitor}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#89043D] hover:bg-[#6f0331] text-white transition-colors"
+          title="Test unauthorized visitor guard on Login page"
+        >
+          <ShieldAlert className="w-3 h-3" />
+          <span>Test Lockout</span>
+        </button>
 
         <button
           type="button"

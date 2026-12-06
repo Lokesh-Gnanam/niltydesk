@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   increment,
   onSnapshot,
   orderBy,
@@ -12,11 +13,13 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { createFirebaseAuthUserAsAdmin, db } from '../lib/firebase';
 import {
   BusinessDocument,
   Client,
+  ClientSnapshot,
   CompanyProfile,
   DocumentStatus,
   DocumentType,
@@ -29,10 +32,12 @@ import {
   TaskPriority,
   TaskStatus,
   TimeLog,
+  UserDirectoryEntry,
 } from '../types';
 import {
   DEFAULT_NILTY_ORG,
   DEMO_CLIENTS,
+  DEMO_DIRECTORY,
   DEMO_DOCUMENTS,
   DEMO_MEMBERS,
   DEMO_TASKS,
@@ -53,10 +58,11 @@ interface DemoTenantStore {
       timeLogs: TimeLog[];
     }
   >;
+  directory: UserDirectoryEntry[];
   activeOrgId: string;
 }
 
-const DEMO_STORE_KEY = 'niltydesk_demo_store_v1';
+const DEMO_STORE_KEY = 'niltydesk_demo_store_v2';
 
 function toIso(val: unknown, fallback = ''): string {
   if (!val) return fallback;
@@ -76,15 +82,22 @@ function getInitialDemoStore(): DemoTenantStore {
     const raw = localStorage.getItem(DEMO_STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DemoTenantStore;
-      if (parsed && parsed.orgs && parsed.activeOrgId && parsed.orgs[parsed.activeOrgId]) {
+      if (
+        parsed &&
+        parsed.orgs &&
+        parsed.activeOrgId &&
+        parsed.orgs[parsed.activeOrgId] &&
+        Array.isArray(parsed.directory)
+      ) {
         return parsed;
       }
     }
   } catch {
-    // fallback to default seed
+    // fallback
   }
   return {
     activeOrgId: 'nilty_hq',
+    directory: DEMO_DIRECTORY,
     orgs: {
       nilty_hq: {
         org: DEFAULT_NILTY_ORG,
@@ -118,7 +131,14 @@ export interface CreateClientInput {
 
 export interface CreateDocumentInput {
   docType: DocumentType;
+  docNumber?: string;
+  customTitle?: string;
+  taxLabel?: string;
+  showBankDetails?: boolean;
+  signatoryLabel?: string;
   clientId: string;
+  clientSnapshotOverride?: ClientSnapshot;
+  companyOverride?: Partial<CompanyProfile> & { name?: string };
   issueDate: string;
   dueDate: string;
   lineItems: LineItem[];
@@ -138,29 +158,32 @@ export interface CreateTenantOrgInput {
   email?: string;
 }
 
+export interface ProvisionMemberInput {
+  email: string;
+  password?: string;
+  name: string;
+  designation: string;
+  orgId: string;
+  role: MemberRole;
+}
+
 interface OrgContextValue {
   organizations: Organization[];
   activeOrg: Organization | null;
   currentMember: Member | null;
   members: Member[];
+  directoryEntries: UserDirectoryEntry[];
   tasks: TaskItem[];
   clients: Client[];
   documents: BusinessDocument[];
   timeLogs: TimeLog[];
   orgLoading: boolean;
-  needsOnboarding: boolean;
-  initializeNiltyWorkspace: () => Promise<void>;
-  createTenantOrg: (input: CreateTenantOrgInput) => Promise<void>;
-  joinOrgById: (orgId: string, designation?: string) => Promise<void>;
+  createTenantOrg: (input: CreateTenantOrgInput) => Promise<string>;
   switchOrg: (orgId: string) => void;
   updateCompanyProfile: (updates: Partial<CompanyProfile> & { name?: string }) => Promise<void>;
-  addMember: (input: {
-    name: string;
-    email: string;
-    role: MemberRole;
-    designation: string;
-  }) => Promise<void>;
-  updateMemberRole: (uid: string, role: MemberRole) => Promise<void>;
+  provisionTeamMember: (input: ProvisionMemberInput) => Promise<void>;
+  updateMemberRole: (email: string, role: MemberRole) => Promise<void>;
+  revokeMemberAccess: (email: string) => Promise<void>;
   createTask: (input: CreateTaskInput) => Promise<void>;
   updateTask: (taskId: string, updates: Partial<TaskItem>) => Promise<void>;
   moveTaskStatus: (taskId: string, newStatus: TaskStatus) => Promise<boolean>;
@@ -169,50 +192,51 @@ interface OrgContextValue {
   updateClient: (clientId: string, updates: Partial<Client>) => Promise<void>;
   recordClientPayment: (clientId: string, amount: number, note?: string) => Promise<void>;
   createDocument: (input: CreateDocumentInput) => Promise<BusinessDocument>;
+  updateDocument: (docId: string, updates: Partial<BusinessDocument>) => Promise<void>;
   updateDocumentStatus: (docId: string, status: DocumentStatus) => Promise<void>;
   convertQuotationToInvoice: (quotationId: string) => Promise<BusinessDocument | null>;
-  upsertHeartbeat: (incrementMinutes: number) => Promise<void>;
-  setMemberOnlineStatus: (isOnline: boolean) => Promise<void>;
+  recordLoginSession: () => Promise<void>;
+  recordHeartbeatTick: () => Promise<void>;
+  recordLogoutSession: () => Promise<void>;
   resetDemoData: () => void;
 }
 
 const OrgContext = createContext<OrgContextValue | undefined>(undefined);
 
 export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, isDemoMode } = useAuth();
+  const { user, binding, isDemoMode, syncActiveUserRole } = useAuth();
 
-  // Demo Store state
   const [demoStore, setDemoStore] = useState<DemoTenantStore>(getInitialDemoStore);
 
-  // Firebase state
   const [fbOrgs, setFbOrgs] = useState<Organization[]>([]);
   const [fbActiveOrgId, setFbActiveOrgId] = useState<string | null>(null);
   const [fbActiveOrg, setFbActiveOrg] = useState<Organization | null>(null);
   const [fbMembers, setFbMembers] = useState<Member[]>([]);
+  const [fbDirectory, setFbDirectory] = useState<UserDirectoryEntry[]>([]);
   const [fbTasks, setFbTasks] = useState<TaskItem[]>([]);
   const [fbClients, setFbClients] = useState<Client[]>([]);
   const [fbDocuments, setFbDocuments] = useState<BusinessDocument[]>([]);
   const [fbTimeLogs, setFbTimeLogs] = useState<TimeLog[]>([]);
   const [fbLoading, setFbLoading] = useState<boolean>(false);
 
-  // Persist demo store
   useEffect(() => {
     if (isDemoMode) {
       try {
         localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(demoStore));
       } catch {
-        // ignore quota issues
+        // ignore quota errors
       }
     }
   }, [demoStore, isDemoMode]);
 
-  // Firebase: Resolve user's organization memberships
+  // Resolve available orgs in Firebase mode from verified binding
   useEffect(() => {
-    if (isDemoMode || !db || !user) {
+    if (isDemoMode || !db || !user || !binding) {
+      setFbOrgs([]);
       setFbActiveOrgId(null);
       setFbActiveOrg(null);
-      setFbOrgs([]);
       setFbMembers([]);
+      setFbDirectory([]);
       setFbTasks([]);
       setFbClients([]);
       setFbDocuments([]);
@@ -224,87 +248,60 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     let cancelled = false;
     setFbLoading(true);
 
-    async function loadUserOrg() {
-      if (!db || !user) return;
+    async function loadOrgs() {
+      if (!db || !binding) return;
       try {
-        const userRef = doc(db, 'users', user.uid);
-        const userSnap = await getDoc(userRef);
-
-        if (userSnap.exists()) {
-          const data = userSnap.data();
-          const orgIds: string[] = Array.isArray(data.orgIds)
-            ? data.orgIds
-            : data.defaultOrgId
-              ? [data.defaultOrgId]
-              : [];
-          const defaultOrgId: string | undefined = data.defaultOrgId || orgIds[0];
-
-          if (orgIds.length > 0) {
-            const loadedOrgs: Organization[] = [];
-            for (const oid of orgIds) {
-              const oSnap = await getDoc(doc(db, 'organizations', oid));
-              if (oSnap.exists()) {
-                const oData = oSnap.data();
-                loadedOrgs.push({
-                  id: oSnap.id,
-                  name: oData.name,
-                  subdomain: oData.subdomain,
-                  plan: oData.plan || 'pro',
-                  companyProfile: oData.companyProfile,
-                  createdAt: toIso(oData.createdAt),
-                });
-              }
-            }
-            if (!cancelled) {
-              setFbOrgs(loadedOrgs);
-              setFbActiveOrgId(defaultOrgId || loadedOrgs[0]?.id || null);
-              setFbLoading(false);
-              return;
-            }
+        if (binding.isSuperAdmin) {
+          const snap = await getDocs(collection(db, 'organizations'));
+          const all: Organization[] = snap.docs.map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              name: data.name,
+              subdomain: data.subdomain,
+              plan: data.plan || 'pro',
+              companyProfile: data.companyProfile,
+              createdAt: toIso(data.createdAt),
+            };
+          });
+          if (!cancelled) {
+            setFbOrgs(all);
+            setFbActiveOrgId((prev) => prev || binding.orgId);
+            setFbLoading(false);
           }
-        }
-
-        // Check if nilty_hq exists and has member doc for user
-        const niltyMemberRef = doc(db, 'organizations', 'nilty_hq', 'members', user.uid);
-        const niltyMemberSnap = await getDoc(niltyMemberRef);
-        if (niltyMemberSnap.exists()) {
-          const niltyOrgSnap = await getDoc(doc(db, 'organizations', 'nilty_hq'));
-          if (niltyOrgSnap.exists() && !cancelled) {
-            const oData = niltyOrgSnap.data();
+        } else {
+          const oSnap = await getDoc(doc(db, 'organizations', binding.orgId));
+          if (oSnap.exists() && !cancelled) {
+            const data = oSnap.data();
             setFbOrgs([
               {
-                id: 'nilty_hq',
-                name: oData.name,
-                subdomain: oData.subdomain,
-                plan: oData.plan || 'enterprise',
-                companyProfile: oData.companyProfile,
+                id: oSnap.id,
+                name: data.name,
+                subdomain: data.subdomain,
+                plan: data.plan || 'pro',
+                companyProfile: data.companyProfile,
+                createdAt: toIso(data.createdAt),
               },
             ]);
-            setFbActiveOrgId('nilty_hq');
+            setFbActiveOrgId(binding.orgId);
             setFbLoading(false);
-            return;
           }
         }
-
-        if (!cancelled) {
-          setFbActiveOrgId(null);
-          setFbLoading(false);
-        }
       } catch (err) {
-        console.error('Error resolving user organization:', err);
+        console.error('Error loading organizations:', err);
         if (!cancelled) setFbLoading(false);
       }
     }
 
-    loadUserOrg();
+    loadOrgs();
     return () => {
       cancelled = true;
     };
-  }, [isDemoMode, user]);
+  }, [isDemoMode, user, binding]);
 
-  // Firebase: Real-time subscriptions scoped strictly under /organizations/{orgId}/...
+  // Real-time listeners scoped under /organizations/{orgId}/...
   useEffect(() => {
-    if (isDemoMode || !db || !user || !fbActiveOrgId) return;
+    if (isDemoMode || !db || !user || !binding || !fbActiveOrgId) return;
 
     const orgId = fbActiveOrgId;
 
@@ -333,6 +330,7 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             email: data.email || '',
             role: data.role || 'MEMBER',
             designation: data.designation || 'Team Member',
+            isSuperAdmin: Boolean(data.isSuperAdmin),
             isOnline: Boolean(data.isOnline),
             lastSeen: toIso(data.lastSeen, new Date().toISOString()),
           };
@@ -403,8 +401,13 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             id: d.id,
             docType: data.docType || 'QUOTATION',
             docNumber: data.docNumber || '',
+            customTitle: data.customTitle,
+            taxLabel: data.taxLabel,
+            showBankDetails: data.showBankDetails,
+            signatoryLabel: data.signatoryLabel,
             clientId: data.clientId || '',
             clientSnapshot: data.clientSnapshot,
+            companyOverride: data.companyOverride,
             issueDate: data.issueDate || '',
             dueDate: data.dueDate || '',
             lineItems: Array.isArray(data.lineItems) ? data.lineItems : [],
@@ -426,19 +429,49 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       (snap) => {
         const list: TimeLog[] = snap.docs.map((d) => {
           const data = d.data();
+          const firstLogin = toIso(data.firstLoginAt || data.clockIn, new Date().toISOString());
           return {
             id: d.id,
             uid: data.uid || '',
             userName: data.userName || 'Team Member',
+            userEmail: data.userEmail || '',
             date: data.date || '',
-            clockIn: toIso(data.clockIn, new Date().toISOString()),
-            lastHeartbeat: toIso(data.lastHeartbeat, new Date().toISOString()),
+            firstLoginAt: firstLogin,
+            lastLoginAt: toIso(data.lastLoginAt, firstLogin),
+            lastHeartbeatAt: toIso(data.lastHeartbeatAt || data.lastHeartbeat, firstLogin),
             totalMinutes: Number(data.totalMinutes || 0),
+            sessions: Array.isArray(data.sessions) ? data.sessions : [],
           };
         });
         setFbTimeLogs(list);
       }
     );
+
+    // Subscribe to /user_directory only for CEO / Super-Admin
+    let unsubDir = () => {};
+    if (binding.role === 'CEO' || binding.isSuperAdmin) {
+      const dirQuery = binding.isSuperAdmin
+        ? collection(db, 'user_directory')
+        : query(collection(db, 'user_directory'), where('orgId', '==', orgId));
+      unsubDir = onSnapshot(dirQuery, (snap) => {
+        const entries: UserDirectoryEntry[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            email: data.email || d.id,
+            uid: data.uid || null,
+            orgId: data.orgId || orgId,
+            name: data.name || '',
+            designation: data.designation || '',
+            role: data.role || 'MEMBER',
+            isSuperAdmin: Boolean(data.isSuperAdmin),
+            status: data.status || (data.uid ? 'ACTIVE' : 'INVITED'),
+            createdAt: toIso(data.createdAt),
+            lastLoginAt: toIso(data.lastLoginAt),
+          };
+        });
+        setFbDirectory(entries);
+      });
+    }
 
     return () => {
       unsubOrg();
@@ -447,20 +480,27 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       unsubClients();
       unsubDocs();
       unsubLogs();
+      unsubDir();
     };
-  }, [isDemoMode, user, fbActiveOrgId]);
+  }, [isDemoMode, user, binding, fbActiveOrgId]);
 
   const activeDemoBucket = demoStore.orgs[demoStore.activeOrgId];
 
   const organizations = useMemo(() => {
-    if (isDemoMode) {
-      return Object.values(demoStore.orgs).map((b) => b.org);
-    }
+    if (isDemoMode) return Object.values(demoStore.orgs).map((b) => b.org);
     return fbOrgs;
   }, [isDemoMode, demoStore, fbOrgs]);
 
   const activeOrg = isDemoMode ? activeDemoBucket?.org || null : fbActiveOrg;
   const members = isDemoMode ? activeDemoBucket?.members || [] : fbMembers;
+  const directoryEntries = useMemo(() => {
+    if (isDemoMode) {
+      if (binding?.isSuperAdmin) return demoStore.directory;
+      return demoStore.directory.filter((d) => d.orgId === activeOrg?.id);
+    }
+    return fbDirectory;
+  }, [isDemoMode, demoStore.directory, fbDirectory, binding?.isSuperAdmin, activeOrg?.id]);
+
   const tasks = isDemoMode ? activeDemoBucket?.tasks || [] : fbTasks;
   const clients = isDemoMode ? activeDemoBucket?.clients || [] : fbClients;
   const documents = isDemoMode ? activeDemoBucket?.documents || [] : fbDocuments;
@@ -472,83 +512,34 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       (m) => m.uid === user.uid || m.email.toLowerCase() === user.email.toLowerCase()
     );
     if (found) return found;
-    if (isDemoMode) {
+    if (binding) {
       return {
         uid: user.uid,
-        name: user.displayName,
+        name: binding.name,
         email: user.email,
-        role: 'CEO' as MemberRole,
-        designation: 'Workspace Owner',
+        role: binding.role,
+        designation: binding.designation,
+        isSuperAdmin: binding.isSuperAdmin,
         isOnline: true,
         lastSeen: new Date().toISOString(),
       };
     }
     return null;
-  }, [user, members, isDemoMode]);
+  }, [user, members, binding]);
 
   const orgLoading = !isDemoMode && fbLoading;
-  const needsOnboarding = Boolean(user && !orgLoading && !activeOrg);
-
-  const initializeNiltyWorkspace = useCallback(async () => {
-    if (!user) return;
-    if (isDemoMode) {
-      setDemoStore((prev) => ({
-        ...prev,
-        activeOrgId: 'nilty_hq',
-      }));
-      return;
-    }
-    if (!db) return;
-
-    const orgId = 'nilty_hq';
-    const orgRef = doc(db, 'organizations', orgId);
-    const existing = await getDoc(orgRef);
-
-    if (!existing.exists()) {
-      await setDoc(orgRef, {
-        name: DEFAULT_NILTY_ORG.name,
-        subdomain: DEFAULT_NILTY_ORG.subdomain,
-        plan: DEFAULT_NILTY_ORG.plan,
-        companyProfile: DEFAULT_NILTY_ORG.companyProfile,
-        createdAt: serverTimestamp(),
-      });
-    }
-
-    const memberData = {
-      uid: user.uid,
-      name: user.displayName,
-      email: user.email,
-      role: 'CEO' as MemberRole,
-      designation: 'Founder & CEO',
-      isOnline: true,
-      lastSeen: serverTimestamp(),
-    };
-
-    await setDoc(doc(db, 'organizations', orgId, 'members', user.uid), memberData);
-    await setDoc(
-      doc(db, 'users', user.uid),
-      {
-        defaultOrgId: orgId,
-        orgIds: [orgId],
-        email: user.email,
-        displayName: user.displayName,
-      },
-      { merge: true }
-    );
-
-    setFbOrgs([DEFAULT_NILTY_ORG]);
-    setFbActiveOrgId(orgId);
-  }, [user, isDemoMode]);
 
   const createTenantOrg = useCallback(
-    async (input: CreateTenantOrgInput) => {
-      if (!user) return;
+    async (input: CreateTenantOrgInput): Promise<string> => {
+      if (!user || (!binding?.isSuperAdmin && currentMember?.role !== 'CEO')) {
+        throw new Error('Only CEO / Super-Admin can onboard client organizations.');
+      }
       const cleanSub =
         input.subdomain
           .toLowerCase()
           .replace(/[^a-z0-9-_]/g, '')
           .slice(0, 24) || `org_${Date.now()}`;
-      const orgId = isDemoMode ? `${cleanSub}_${Date.now().toString().slice(-4)}` : cleanSub;
+      const orgId = cleanSub;
 
       const newOrg: Organization = {
         id: orgId,
@@ -569,24 +560,15 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdAt: new Date().toISOString(),
       };
 
-      const ceoMember: Member = {
-        uid: user.uid,
-        name: user.displayName,
-        email: user.email,
-        role: 'CEO',
-        designation: 'Founder & CEO',
-        isOnline: true,
-        lastSeen: new Date().toISOString(),
-      };
-
       if (isDemoMode) {
         setDemoStore((prev) => ({
+          ...prev,
           activeOrgId: orgId,
           orgs: {
             ...prev.orgs,
             [orgId]: {
               org: newOrg,
-              members: [ceoMember],
+              members: [],
               tasks: [],
               clients: [],
               documents: [],
@@ -594,11 +576,10 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             },
           },
         }));
-        return;
+        return orgId;
       }
 
-      if (!db) return;
-
+      if (!db) return orgId;
       const orgRef = doc(db, 'organizations', orgId);
       const exists = await getDoc(orgRef);
       const finalOrgId = exists.exists() ? `${orgId}_${Date.now().toString().slice(-4)}` : orgId;
@@ -611,96 +592,12 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdAt: serverTimestamp(),
       });
 
-      await setDoc(doc(db, 'organizations', finalOrgId, 'members', user.uid), {
-        ...ceoMember,
-        lastSeen: serverTimestamp(),
-      });
-
-      const userSnap = await getDoc(doc(db, 'users', user.uid));
-      const existingOrgIds: string[] = userSnap.exists()
-        ? userSnap.data().orgIds || []
-        : [];
-      await setDoc(
-        doc(db, 'users', user.uid),
-        {
-          defaultOrgId: finalOrgId,
-          orgIds: Array.from(new Set([...existingOrgIds, finalOrgId])),
-          email: user.email,
-          displayName: user.displayName,
-        },
-        { merge: true }
-      );
-
-      setFbOrgs((prev) => [...prev, { ...newOrg, id: finalOrgId }]);
+      const createdOrg = { ...newOrg, id: finalOrgId };
+      setFbOrgs((prev) => [...prev, createdOrg]);
       setFbActiveOrgId(finalOrgId);
+      return finalOrgId;
     },
-    [user, isDemoMode]
-  );
-
-  const joinOrgById = useCallback(
-    async (orgId: string, designation = 'Team Member') => {
-      if (!user || !orgId.trim()) return;
-      const cleanId = orgId.trim();
-
-      if (isDemoMode) {
-        if (demoStore.orgs[cleanId]) {
-          setDemoStore((prev) => ({ ...prev, activeOrgId: cleanId }));
-        }
-        return;
-      }
-
-      if (!db) return;
-      const orgSnap = await getDoc(doc(db, 'organizations', cleanId));
-      if (!orgSnap.exists()) {
-        throw new Error(`Workspace "${cleanId}" was not found.`);
-      }
-
-      await setDoc(
-        doc(db, 'organizations', cleanId, 'members', user.uid),
-        {
-          uid: user.uid,
-          name: user.displayName,
-          email: user.email,
-          role: 'MEMBER' as MemberRole,
-          designation,
-          isOnline: true,
-          lastSeen: serverTimestamp(),
-        },
-        { merge: true }
-      );
-
-      const userSnap = await getDoc(doc(db, 'users', user.uid));
-      const existingOrgIds: string[] = userSnap.exists()
-        ? userSnap.data().orgIds || []
-        : [];
-      await setDoc(
-        doc(db, 'users', user.uid),
-        {
-          defaultOrgId: cleanId,
-          orgIds: Array.from(new Set([...existingOrgIds, cleanId])),
-          email: user.email,
-          displayName: user.displayName,
-        },
-        { merge: true }
-      );
-
-      const oData = orgSnap.data();
-      setFbOrgs((prev) => {
-        if (prev.some((o) => o.id === cleanId)) return prev;
-        return [
-          ...prev,
-          {
-            id: cleanId,
-            name: oData.name,
-            subdomain: oData.subdomain,
-            plan: oData.plan || 'pro',
-            companyProfile: oData.companyProfile,
-          },
-        ];
-      });
-      setFbActiveOrgId(cleanId);
-    },
-    [user, isDemoMode, demoStore.orgs]
+    [user, binding, currentMember, isDemoMode]
   );
 
   const switchOrg = useCallback(
@@ -753,71 +650,218 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [activeOrg, isDemoMode]
   );
 
-  const addMember = useCallback(
-    async (input: { name: string; email: string; role: MemberRole; designation: string }) => {
-      if (!activeOrg) return;
-      const uid = `mem_${input.email.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()}`;
-      const newMember: Member = {
-        uid,
-        name: input.name.trim(),
-        email: input.email.trim(),
-        role: input.role,
-        designation: input.designation.trim() || 'Team Member',
-        isOnline: false,
-        lastSeen: new Date().toISOString(),
-      };
+  const provisionTeamMember = useCallback(
+    async (input: ProvisionMemberInput) => {
+      if (!user || (!binding?.isSuperAdmin && currentMember?.role !== 'CEO')) {
+        throw new Error('Only CEO / Head can assign roles and provision users.');
+      }
+
+      const cleanEmail = input.email.trim().toLowerCase();
+      const targetOrgId = input.orgId || activeOrg?.id || 'nilty_hq';
 
       if (isDemoMode) {
+        const existingDir = demoStore.directory.find((d) => d.email === cleanEmail);
+        const uid =
+          existingDir?.uid || `mem_${cleanEmail.replace(/[^a-z0-9]/g, '_')}`;
+        const entry: UserDirectoryEntry = {
+          email: cleanEmail,
+          uid,
+          orgId: targetOrgId,
+          name: input.name.trim(),
+          designation: input.designation.trim() || 'Team Member',
+          role: input.role,
+          isSuperAdmin: existingDir?.isSuperAdmin || false,
+          status: input.password ? 'ACTIVE' : existingDir?.status || 'INVITED',
+          createdAt: new Date().toISOString(),
+        };
+
+        const memberObj: Member = {
+          uid,
+          name: entry.name,
+          email: cleanEmail,
+          role: input.role,
+          designation: entry.designation,
+          isSuperAdmin: entry.isSuperAdmin,
+          isOnline: false,
+          lastSeen: new Date().toISOString(),
+        };
+
         setDemoStore((prev) => {
-          const bucket = prev.orgs[activeOrg.id];
-          if (!bucket) return prev;
+          const bucket = prev.orgs[targetOrgId];
+          const nextDir = existingDir
+            ? prev.directory.map((d) => (d.email === cleanEmail ? entry : d))
+            : [...prev.directory, entry];
+
+          if (!bucket) return { ...prev, directory: nextDir };
+
+          const existsMem = bucket.members.some((m) => m.email.toLowerCase() === cleanEmail);
+          const nextMembers = existsMem
+            ? bucket.members.map((m) =>
+                m.email.toLowerCase() === cleanEmail ? { ...m, ...memberObj } : m
+              )
+            : [...bucket.members, memberObj];
+
           return {
             ...prev,
+            directory: nextDir,
             orgs: {
               ...prev.orgs,
-              [activeOrg.id]: {
+              [targetOrgId]: {
                 ...bucket,
-                members: [...bucket.members, newMember],
+                members: nextMembers,
               },
             },
           };
         });
+        syncActiveUserRole(cleanEmail, input.role);
         return;
       }
 
       if (!db) return;
-      await setDoc(doc(db, 'organizations', activeOrg.id, 'members', uid), {
-        ...newMember,
-        lastSeen: serverTimestamp(),
-      });
+      const dirRef = doc(db, 'user_directory', cleanEmail);
+      const existingSnap = await getDoc(dirRef);
+      let boundUid: string | null = existingSnap.exists()
+        ? existingSnap.data().uid || null
+        : null;
+
+      // If CEO entered a password, create the real Firebase Auth account right away
+      if (!boundUid && input.password && input.password.trim().length >= 6) {
+        boundUid = await createFirebaseAuthUserAsAdmin(
+          cleanEmail,
+          input.password.trim(),
+          input.name.trim()
+        );
+      }
+
+      await setDoc(
+        dirRef,
+        {
+          email: cleanEmail,
+          uid: boundUid,
+          orgId: targetOrgId,
+          name: input.name.trim(),
+          designation: input.designation.trim() || 'Team Member',
+          role: input.role,
+          isSuperAdmin: existingSnap.exists() ? Boolean(existingSnap.data().isSuperAdmin) : false,
+          status: boundUid ? 'ACTIVE' : 'INVITED',
+          addedBy: user.uid,
+          createdAt: existingSnap.exists()
+            ? existingSnap.data().createdAt
+            : serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      if (boundUid) {
+        await setDoc(
+          doc(db, 'organizations', targetOrgId, 'members', boundUid),
+          {
+            uid: boundUid,
+            name: input.name.trim(),
+            email: cleanEmail,
+            role: input.role,
+            designation: input.designation.trim() || 'Team Member',
+            isSuperAdmin: existingSnap.exists()
+              ? Boolean(existingSnap.data().isSuperAdmin)
+              : false,
+            isOnline: false,
+            lastSeen: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      }
+      syncActiveUserRole(cleanEmail, input.role);
     },
-    [activeOrg, isDemoMode]
+    [user, binding, currentMember, activeOrg, isDemoMode, demoStore.directory, syncActiveUserRole]
   );
 
   const updateMemberRole = useCallback(
-    async (uid: string, role: MemberRole) => {
-      if (!activeOrg) return;
+    async (email: string, role: MemberRole) => {
+      const cleanEmail = email.trim().toLowerCase();
       if (isDemoMode) {
         setDemoStore((prev) => {
-          const bucket = prev.orgs[activeOrg.id];
-          if (!bucket) return prev;
+          const entry = prev.directory.find((d) => d.email === cleanEmail);
+          const targetOrg = entry?.orgId || prev.activeOrgId;
+          const bucket = prev.orgs[targetOrg];
           return {
             ...prev,
-            orgs: {
-              ...prev.orgs,
-              [activeOrg.id]: {
-                ...bucket,
-                members: bucket.members.map((m) => (m.uid === uid ? { ...m, role } : m)),
-              },
-            },
+            directory: prev.directory.map((d) =>
+              d.email === cleanEmail ? { ...d, role } : d
+            ),
+            orgs: bucket
+              ? {
+                  ...prev.orgs,
+                  [targetOrg]: {
+                    ...bucket,
+                    members: bucket.members.map((m) =>
+                      m.email.toLowerCase() === cleanEmail ? { ...m, role } : m
+                    ),
+                  },
+                }
+              : prev.orgs,
+          };
+        });
+        syncActiveUserRole(cleanEmail, role);
+        return;
+      }
+
+      if (!db) return;
+      const dirRef = doc(db, 'user_directory', cleanEmail);
+      const dirSnap = await getDoc(dirRef);
+      if (!dirSnap.exists()) return;
+      const data = dirSnap.data();
+      await updateDoc(dirRef, { role });
+      if (data.uid && data.orgId) {
+        await updateDoc(doc(db, 'organizations', data.orgId, 'members', data.uid), {
+          role,
+        }).catch(() => {});
+      }
+      syncActiveUserRole(cleanEmail, role);
+    },
+    [isDemoMode, syncActiveUserRole]
+  );
+
+  const revokeMemberAccess = useCallback(
+    async (email: string) => {
+      const cleanEmail = email.trim().toLowerCase();
+      if (isDemoMode) {
+        setDemoStore((prev) => {
+          const entry = prev.directory.find((d) => d.email === cleanEmail);
+          const targetOrg = entry?.orgId || prev.activeOrgId;
+          const bucket = prev.orgs[targetOrg];
+          return {
+            ...prev,
+            directory: prev.directory.filter((d) => d.email !== cleanEmail),
+            orgs: bucket
+              ? {
+                  ...prev.orgs,
+                  [targetOrg]: {
+                    ...bucket,
+                    members: bucket.members.filter(
+                      (m) => m.email.toLowerCase() !== cleanEmail
+                    ),
+                  },
+                }
+              : prev.orgs,
           };
         });
         return;
       }
+
       if (!db) return;
-      await updateDoc(doc(db, 'organizations', activeOrg.id, 'members', uid), { role });
+      const dirRef = doc(db, 'user_directory', cleanEmail);
+      const dirSnap = await getDoc(dirRef);
+      if (dirSnap.exists()) {
+        const data = dirSnap.data();
+        if (data.uid && data.orgId) {
+          await deleteDoc(
+            doc(db, 'organizations', data.orgId, 'members', data.uid)
+          ).catch(() => {});
+        }
+        await deleteDoc(dirRef);
+      }
     },
-    [activeOrg, isDemoMode]
+    [isDemoMode]
   );
 
   const createTask = useCallback(
@@ -911,12 +955,9 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const task = tasks.find((t) => t.id === taskId);
       if (!task) return false;
 
-      // Strict Assignee Lock: Only assigned members or CEO can update task status
-      const isCEO = currentMember?.role === 'CEO';
+      const isCEO = currentMember?.role === 'CEO' || binding?.isSuperAdmin;
       const isAssigned = task.assignedTo.includes(user.uid);
-      if (!isCEO && !isAssigned) {
-        return false;
-      }
+      if (!isCEO && !isAssigned) return false;
 
       const isCompleting = newStatus === 'COMPLETED';
       const completedAtIso = isCompleting ? new Date().toISOString() : null;
@@ -957,7 +998,7 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       return true;
     },
-    [activeOrg, user, tasks, currentMember, isDemoMode]
+    [activeOrg, user, tasks, currentMember, binding, isDemoMode]
   );
 
   const deleteTask = useCallback(
@@ -1124,25 +1165,23 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const createDocument = useCallback(
     async (input: CreateDocumentInput): Promise<BusinessDocument> => {
-      if (!activeOrg) {
-        throw new Error('No active organization');
-      }
+      if (!activeOrg) throw new Error('No active organization');
       const client = clients.find((c) => c.id === input.clientId);
-      if (!client) {
-        throw new Error('Selected client not found');
-      }
+      if (!client) throw new Error('Selected client not found');
 
       const prefix =
         activeOrg.id === 'nilty_hq'
           ? 'NLT'
           : activeOrg.subdomain.slice(0, 3).toUpperCase() || 'ORG';
-      const docNumber = generateDocNumber(
-        input.docType,
-        documents.map((d) => d.docNumber),
-        prefix
-      );
+      const docNumber =
+        input.docNumber?.trim() ||
+        generateDocNumber(
+          input.docType,
+          documents.map((d) => d.docNumber),
+          prefix
+        );
 
-      const clientSnapshot = {
+      const clientSnapshot = input.clientSnapshotOverride || {
         clientName: client.clientName,
         companyName: client.companyName,
         email: client.email,
@@ -1155,8 +1194,13 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: `doc_${Date.now()}`,
         docType: input.docType,
         docNumber,
+        customTitle: input.customTitle,
+        taxLabel: input.taxLabel,
+        showBankDetails: input.showBankDetails,
+        signatoryLabel: input.signatoryLabel,
         clientId: client.id,
         clientSnapshot,
+        companyOverride: input.companyOverride,
         issueDate: input.issueDate,
         dueDate: input.dueDate,
         lineItems: input.lineItems,
@@ -1173,7 +1217,6 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setDemoStore((prev) => {
           const bucket = prev.orgs[activeOrg.id];
           if (!bucket) return prev;
-
           const updatedClients = bucket.clients.map((c) => {
             if (c.id !== client.id) return c;
             if (input.docType === 'QUOTATION') {
@@ -1213,8 +1256,13 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const docRef = await addDoc(collection(db, 'organizations', activeOrg.id, 'documents'), {
         docType: newDoc.docType,
         docNumber: newDoc.docNumber,
+        ...(newDoc.customTitle ? { customTitle: newDoc.customTitle } : {}),
+        ...(newDoc.taxLabel ? { taxLabel: newDoc.taxLabel } : {}),
+        ...(newDoc.showBankDetails !== undefined ? { showBankDetails: newDoc.showBankDetails } : {}),
+        ...(newDoc.signatoryLabel ? { signatoryLabel: newDoc.signatoryLabel } : {}),
         clientId: newDoc.clientId,
         clientSnapshot: newDoc.clientSnapshot,
+        ...(newDoc.companyOverride ? { companyOverride: newDoc.companyOverride } : {}),
         issueDate: newDoc.issueDate,
         dueDate: newDoc.dueDate,
         lineItems: newDoc.lineItems,
@@ -1247,6 +1295,34 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ...newDoc, id: docRef.id };
     },
     [activeOrg, clients, documents, isDemoMode]
+  );
+
+  const updateDocument = useCallback(
+    async (docId: string, updates: Partial<BusinessDocument>) => {
+      if (!activeOrg) return;
+      if (isDemoMode) {
+        setDemoStore((prev) => {
+          const bucket = prev.orgs[activeOrg.id];
+          if (!bucket) return prev;
+          return {
+            ...prev,
+            orgs: {
+              ...prev.orgs,
+              [activeOrg.id]: {
+                ...bucket,
+                documents: bucket.documents.map((d) =>
+                  d.id === docId ? { ...d, ...updates } : d
+                ),
+              },
+            },
+          };
+        });
+        return;
+      }
+      if (!db) return;
+      await updateDoc(doc(db, 'organizations', activeOrg.id, 'documents', docId), updates);
+    },
+    [activeOrg, isDemoMode]
   );
 
   const updateDocumentStatus = useCallback(
@@ -1395,129 +1471,242 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [activeOrg, documents, clients, isDemoMode]
   );
 
-  const upsertHeartbeat = useCallback(
-    async (incrementMinutes: number) => {
-      if (!activeOrg || !user) return;
-      const dateKey = getTodayDateKey();
-      const logId = `${user.uid}_${dateKey}`;
-      const nowIso = new Date().toISOString();
+  // Session Start / Resume: /organizations/{orgId}/time_logs/{uid}_{YYYY-MM-DD}
+  const recordLoginSession = useCallback(async () => {
+    if (!activeOrg || !user) return;
+    const dateKey = getTodayDateKey();
+    const logId = `${user.uid}_${dateKey}`;
+    const nowIso = new Date().toISOString();
 
-      if (isDemoMode) {
-        setDemoStore((prev) => {
-          const bucket = prev.orgs[activeOrg.id];
-          if (!bucket) return prev;
-          const existing = bucket.timeLogs.find((l) => l.id === logId);
-          const nextLogs = existing
-            ? bucket.timeLogs.map((l) =>
-                l.id === logId
-                  ? {
-                      ...l,
-                      lastHeartbeat: nowIso,
-                      totalMinutes: l.totalMinutes + incrementMinutes,
-                    }
-                  : l
-              )
-            : [
-                {
-                  id: logId,
-                  uid: user.uid,
-                  userName: user.displayName,
-                  date: dateKey,
-                  clockIn: nowIso,
-                  lastHeartbeat: nowIso,
-                  totalMinutes: incrementMinutes,
-                },
-                ...bucket.timeLogs,
-              ];
-
-          const nextMembers = bucket.members.map((m) =>
-            m.uid === user.uid ? { ...m, isOnline: true, lastSeen: nowIso } : m
+    if (isDemoMode) {
+      setDemoStore((prev) => {
+        const bucket = prev.orgs[activeOrg.id];
+        if (!bucket) return prev;
+        const existing = bucket.timeLogs.find((l) => l.id === logId);
+        let nextLogs: TimeLog[];
+        if (!existing) {
+          nextLogs = [
+            {
+              id: logId,
+              uid: user.uid,
+              userName: user.displayName,
+              userEmail: user.email,
+              date: dateKey,
+              firstLoginAt: nowIso,
+              lastLoginAt: nowIso,
+              lastHeartbeatAt: nowIso,
+              totalMinutes: 0,
+              sessions: [{ loginTime: nowIso }],
+            },
+            ...bucket.timeLogs,
+          ];
+        } else {
+          const lastSess = existing.sessions[existing.sessions.length - 1];
+          const shouldAppend = !lastSess || Boolean(lastSess.logoutTime);
+          nextLogs = bucket.timeLogs.map((l) =>
+            l.id === logId
+              ? {
+                  ...l,
+                  lastLoginAt: nowIso,
+                  lastHeartbeatAt: nowIso,
+                  sessions: shouldAppend
+                    ? [...l.sessions, { loginTime: nowIso }]
+                    : l.sessions,
+                }
+              : l
           );
+        }
 
-          return {
-            ...prev,
-            orgs: {
-              ...prev.orgs,
-              [activeOrg.id]: {
-                ...bucket,
-                timeLogs: nextLogs,
-                members: nextMembers,
-              },
+        const nextMembers = bucket.members.map((m) =>
+          m.uid === user.uid ? { ...m, isOnline: true, lastSeen: nowIso } : m
+        );
+
+        return {
+          ...prev,
+          orgs: {
+            ...prev.orgs,
+            [activeOrg.id]: {
+              ...bucket,
+              timeLogs: nextLogs,
+              members: nextMembers,
             },
-          };
-        });
-        return;
-      }
-
-      if (!db) return;
-      const logRef = doc(db, 'organizations', activeOrg.id, 'time_logs', logId);
-      const snap = await getDoc(logRef);
-      if (!snap.exists()) {
-        await setDoc(logRef, {
-          uid: user.uid,
-          userName: user.displayName,
-          date: dateKey,
-          clockIn: serverTimestamp(),
-          lastHeartbeat: serverTimestamp(),
-          totalMinutes: incrementMinutes,
-        });
-      } else if (incrementMinutes > 0) {
-        await updateDoc(logRef, {
-          lastHeartbeat: serverTimestamp(),
-          totalMinutes: increment(incrementMinutes),
-        });
-      } else {
-        await updateDoc(logRef, {
-          lastHeartbeat: serverTimestamp(),
-        });
-      }
-
-      await updateDoc(doc(db, 'organizations', activeOrg.id, 'members', user.uid), {
-        isOnline: true,
-        lastSeen: serverTimestamp(),
+          },
+        };
       });
-    },
-    [activeOrg, user, isDemoMode]
-  );
+      return;
+    }
 
-  const setMemberOnlineStatus = useCallback(
-    async (isOnline: boolean) => {
-      if (!activeOrg || !user) return;
-      if (isDemoMode) {
-        setDemoStore((prev) => {
-          const bucket = prev.orgs[activeOrg.id];
-          if (!bucket) return prev;
-          return {
-            ...prev,
-            orgs: {
-              ...prev.orgs,
-              [activeOrg.id]: {
-                ...bucket,
-                members: bucket.members.map((m) =>
-                  m.uid === user.uid
-                    ? { ...m, isOnline, lastSeen: new Date().toISOString() }
-                    : m
-                ),
-              },
-            },
-          };
-        });
-        return;
+    if (!db) return;
+    const logRef = doc(db, 'organizations', activeOrg.id, 'time_logs', logId);
+    const snap = await getDoc(logRef);
+    if (!snap.exists()) {
+      await setDoc(logRef, {
+        uid: user.uid,
+        userName: user.displayName,
+        userEmail: user.email,
+        date: dateKey,
+        firstLoginAt: serverTimestamp(),
+        lastLoginAt: serverTimestamp(),
+        lastHeartbeatAt: serverTimestamp(),
+        totalMinutes: 0,
+        sessions: [{ loginTime: nowIso }],
+      });
+    } else {
+      const data = snap.data();
+      const sessions = Array.isArray(data.sessions) ? [...data.sessions] : [];
+      const lastSess = sessions[sessions.length - 1];
+      if (!lastSess || lastSess.logoutTime) {
+        sessions.push({ loginTime: nowIso });
       }
-      if (!db) return;
-      await updateDoc(doc(db, 'organizations', activeOrg.id, 'members', user.uid), {
-        isOnline,
-        lastSeen: serverTimestamp(),
-      }).catch(() => {});
-    },
-    [activeOrg, user, isDemoMode]
-  );
+      await updateDoc(logRef, {
+        lastLoginAt: serverTimestamp(),
+        lastHeartbeatAt: serverTimestamp(),
+        sessions,
+      });
+    }
+
+    await updateDoc(doc(db, 'organizations', activeOrg.id, 'members', user.uid), {
+      isOnline: true,
+      lastSeen: serverTimestamp(),
+    }).catch(() => {});
+  }, [activeOrg, user, isDemoMode]);
+
+  // 5-Minute Heartbeat Increment
+  const recordHeartbeatTick = useCallback(async () => {
+    if (!activeOrg || !user) return;
+    const dateKey = getTodayDateKey();
+    const logId = `${user.uid}_${dateKey}`;
+    const nowIso = new Date().toISOString();
+
+    if (isDemoMode) {
+      setDemoStore((prev) => {
+        const bucket = prev.orgs[activeOrg.id];
+        if (!bucket) return prev;
+        const existing = bucket.timeLogs.find((l) => l.id === logId);
+        const nextLogs = existing
+          ? bucket.timeLogs.map((l) =>
+              l.id === logId
+                ? {
+                    ...l,
+                    lastHeartbeatAt: nowIso,
+                    totalMinutes: l.totalMinutes + 5,
+                  }
+                : l
+            )
+          : [
+              {
+                id: logId,
+                uid: user.uid,
+                userName: user.displayName,
+                userEmail: user.email,
+                date: dateKey,
+                firstLoginAt: nowIso,
+                lastLoginAt: nowIso,
+                lastHeartbeatAt: nowIso,
+                totalMinutes: 5,
+                sessions: [{ loginTime: nowIso }],
+              },
+              ...bucket.timeLogs,
+            ];
+
+        return {
+          ...prev,
+          orgs: {
+            ...prev.orgs,
+            [activeOrg.id]: {
+              ...bucket,
+              timeLogs: nextLogs,
+              members: bucket.members.map((m) =>
+                m.uid === user.uid ? { ...m, isOnline: true, lastSeen: nowIso } : m
+              ),
+            },
+          },
+        };
+      });
+      return;
+    }
+
+    if (!db) return;
+    const logRef = doc(db, 'organizations', activeOrg.id, 'time_logs', logId);
+    await updateDoc(logRef, {
+      lastHeartbeatAt: serverTimestamp(),
+      totalMinutes: increment(5),
+    });
+
+    await updateDoc(doc(db, 'organizations', activeOrg.id, 'members', user.uid), {
+      isOnline: true,
+      lastSeen: serverTimestamp(),
+    }).catch(() => {});
+  }, [activeOrg, user, isDemoMode]);
+
+  // Stamp logoutTime on explicit Sign Out
+  const recordLogoutSession = useCallback(async () => {
+    if (!activeOrg || !user) return;
+    const dateKey = getTodayDateKey();
+    const logId = `${user.uid}_${dateKey}`;
+    const nowIso = new Date().toISOString();
+
+    if (isDemoMode) {
+      setDemoStore((prev) => {
+        const bucket = prev.orgs[activeOrg.id];
+        if (!bucket) return prev;
+        return {
+          ...prev,
+          orgs: {
+            ...prev.orgs,
+            [activeOrg.id]: {
+              ...bucket,
+              timeLogs: bucket.timeLogs.map((l) => {
+                if (l.id !== logId) return l;
+                const sessions = [...l.sessions];
+                if (sessions.length > 0 && !sessions[sessions.length - 1].logoutTime) {
+                  sessions[sessions.length - 1] = {
+                    ...sessions[sessions.length - 1],
+                    logoutTime: nowIso,
+                  };
+                }
+                return { ...l, lastHeartbeatAt: nowIso, sessions };
+              }),
+              members: bucket.members.map((m) =>
+                m.uid === user.uid ? { ...m, isOnline: false, lastSeen: nowIso } : m
+              ),
+            },
+          },
+        };
+      });
+      return;
+    }
+
+    if (!db) return;
+    const logRef = doc(db, 'organizations', activeOrg.id, 'time_logs', logId);
+    const snap = await getDoc(logRef);
+    if (snap.exists()) {
+      const data = snap.data();
+      const sessions = Array.isArray(data.sessions) ? [...data.sessions] : [];
+      if (sessions.length > 0 && !sessions[sessions.length - 1].logoutTime) {
+        sessions[sessions.length - 1] = {
+          ...sessions[sessions.length - 1],
+          logoutTime: nowIso,
+        };
+      }
+      await updateDoc(logRef, {
+        lastHeartbeatAt: serverTimestamp(),
+        sessions,
+      });
+    }
+
+    await updateDoc(doc(db, 'organizations', activeOrg.id, 'members', user.uid), {
+      isOnline: false,
+      lastSeen: serverTimestamp(),
+    }).catch(() => {});
+  }, [activeOrg, user, isDemoMode]);
 
   const resetDemoData = useCallback(() => {
     if (!isDemoMode) return;
     localStorage.removeItem(DEMO_STORE_KEY);
     setDemoStore({
       activeOrgId: 'nilty_hq',
+      directory: DEMO_DIRECTORY,
       orgs: {
         nilty_hq: {
           org: DEFAULT_NILTY_ORG,
@@ -1538,19 +1727,18 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         activeOrg,
         currentMember,
         members,
+        directoryEntries,
         tasks,
         clients,
         documents,
         timeLogs,
         orgLoading,
-        needsOnboarding,
-        initializeNiltyWorkspace,
         createTenantOrg,
-        joinOrgById,
         switchOrg,
         updateCompanyProfile,
-        addMember,
+        provisionTeamMember,
         updateMemberRole,
+        revokeMemberAccess,
         createTask,
         updateTask,
         moveTaskStatus,
@@ -1559,10 +1747,12 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateClient,
         recordClientPayment,
         createDocument,
+        updateDocument,
         updateDocumentStatus,
         convertQuotationToInvoice,
-        upsertHeartbeat,
-        setMemberOnlineStatus,
+        recordLoginSession,
+        recordHeartbeatTick,
+        recordLogoutSession,
         resetDemoData,
       }}
     >

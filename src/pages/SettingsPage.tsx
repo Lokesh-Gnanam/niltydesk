@@ -1,6 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { Building2, Save, CheckCircle2, Copy, Check } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Save,
+  CheckCircle2,
+  Copy,
+  Check,
+  Upload,
+  RotateCcw,
+  Image as ImageIcon,
+} from 'lucide-react';
 import { useOrg } from '../contexts/OrgContext';
+import { LogoSize } from '../types';
+import { processLogoUpload } from '../lib/imageUpload';
+
+const PREVIEW_SIZE_CLASS: Record<LogoSize, string> = {
+  sm: 'h-10 max-w-[160px]',
+  md: 'h-14 max-w-[210px]',
+  lg: 'h-16 max-w-[260px]',
+};
 
 export const SettingsPage: React.FC = () => {
   const { activeOrg, updateCompanyProfile, currentMember } = useOrg();
@@ -15,9 +31,14 @@ export const SettingsPage: React.FC = () => {
   const [accountNumber, setAccountNumber] = useState('');
   const [ifsc, setIfsc] = useState('');
   const [upiId, setUpiId] = useState('');
+  const [logoUrl, setLogoUrl] = useState('/niltydesk-logo.png');
+  const [logoSize, setLogoSize] = useState<LogoSize>('md');
+  const [logoError, setLogoError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (!activeOrg) return;
@@ -31,11 +52,30 @@ export const SettingsPage: React.FC = () => {
     setAccountNumber(activeOrg.companyProfile.accountNumber || '');
     setIfsc(activeOrg.companyProfile.ifsc || '');
     setUpiId(activeOrg.companyProfile.upiId || '');
+    setLogoUrl(activeOrg.companyProfile.logoUrl || '/niltydesk-logo.png');
+    setLogoSize(activeOrg.companyProfile.logoSize || 'md');
   }, [activeOrg]);
 
   if (!activeOrg) return null;
 
-  const canEdit = currentMember?.role === 'CEO' || currentMember?.role === 'ADMIN';
+  const canEdit =
+    currentMember?.role === 'CEO' ||
+    currentMember?.role === 'ADMIN' ||
+    Boolean(currentMember?.isSuperAdmin);
+
+  const handleLogoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !canEdit) return;
+    setLogoError(null);
+    try {
+      const processed = await processLogoUpload(file);
+      setLogoUrl(processed);
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Unable to upload logo.');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,6 +93,8 @@ export const SettingsPage: React.FC = () => {
         accountNumber,
         ifsc: ifsc.toUpperCase(),
         upiId,
+        logoUrl,
+        logoSize,
       });
       setSavedBanner(true);
       window.setTimeout(() => setSavedBanner(false), 3000);
@@ -71,9 +113,13 @@ export const SettingsPage: React.FC = () => {
     <div className="max-w-4xl space-y-6">
       {/* Tenant Identity Card */}
       <div className="bg-[#1C3041] text-white rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-xl bg-[#89043D] flex items-center justify-center">
-            <Building2 className="w-6 h-6 text-white" />
+        <div className="flex items-center gap-4">
+          <div className="bg-white rounded-xl px-3.5 py-2 shadow-sm shrink-0">
+            <img
+              src={logoUrl || '/niltydesk-logo.png'}
+              alt={activeOrg.name}
+              className="h-11 w-auto max-w-[160px] object-contain"
+            />
           </div>
           <div>
             <h2 className="font-display font-bold text-lg">{activeOrg.name}</h2>
@@ -91,7 +137,7 @@ export const SettingsPage: React.FC = () => {
             type="button"
             onClick={copyOrgId}
             className="p-1 rounded hover:bg-white/15 text-[#E5E8B6]"
-            title="Copy Organization ID for team invites"
+            title="Copy Organization ID"
           >
             {copiedId ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
           </button>
@@ -101,15 +147,104 @@ export const SettingsPage: React.FC = () => {
       {savedBanner && (
         <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-[#E5E8B6] text-[#1C3041] text-xs font-bold">
           <CheckCircle2 className="w-4 h-4" />
-          <span>Organization billing &amp; branding profile updated!</span>
+          <span>Organization logo, branding &amp; billing profile saved!</span>
         </div>
       )}
 
       {/* Company Profile Form */}
       <form
         onSubmit={handleSave}
-        className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-6 shadow-sm space-y-5"
+        className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-6 shadow-sm space-y-6"
       >
+        {/* Company Logo Upload & Size Customization */}
+        <div className="p-5 rounded-2xl bg-[#E3DFFF]/30 border border-[#3D3A4B]/15 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ImageIcon className="w-4 h-4 text-[#89043D]" />
+              <div>
+                <h3 className="font-display font-bold text-sm text-[#1C3041]">
+                  Company Logo Customization
+                </h3>
+                <p className="text-[11px] text-[#3D3A4B]/75">
+                  Upload your organization&apos;s logo (PNG, JPG, SVG, WebP). Auto-sized for crisp
+                  visibility on Invoices &amp; Quotations.
+                </p>
+              </div>
+            </div>
+
+            {canEdit && (
+              <div className="flex items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoSelect}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#89043D] hover:bg-[#6f0331] text-white text-xs font-semibold shadow-sm"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload Company Logo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogoUrl('/niltydesk-logo.png');
+                    setLogoSize('md');
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#3D3A4B]/20 bg-white text-xs font-semibold text-[#3D3A4B] hover:bg-slate-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {logoError && (
+            <p className="text-xs font-semibold text-[#89043D]">{logoError}</p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-white rounded-xl p-4 border border-[#3D3A4B]/10">
+            <div className="flex items-center gap-4">
+              <div className="text-[11px] font-semibold text-[#3D3A4B]/70">
+                Visible Preview:
+              </div>
+              <div className="p-2 rounded-lg border border-dashed border-[#3D3A4B]/20 bg-white">
+                <img
+                  src={logoUrl || '/niltydesk-logo.png'}
+                  alt="Company Logo Preview"
+                  className={`${PREVIEW_SIZE_CLASS[logoSize]} w-auto object-contain`}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-[#1C3041]">Document Logo Size:</span>
+              <div className="inline-flex p-1 rounded-xl bg-[#E3DFFF]/50">
+                {(['sm', 'md', 'lg'] as const).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => setLogoSize(sz)}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-colors ${
+                      logoSize === sz
+                        ? 'bg-[#1C3041] text-white shadow-sm'
+                        : 'text-[#3D3A4B]'
+                    }`}
+                  >
+                    {sz === 'sm' ? 'Compact' : sz === 'md' ? 'Standard' : 'Large'}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div>
           <h3 className="font-display font-bold text-base text-[#1C3041]">
             Company Profile &amp; Invoice Auto-Fill Settings

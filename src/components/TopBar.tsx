@@ -1,12 +1,12 @@
 import React from 'react';
 import { Menu, Plus, FilePlus2 } from 'lucide-react';
 import { ActiveTab } from '../types';
-import { HeartbeatState } from '../hooks/useHeartbeatTracker';
+import { SessionTrackerState } from '../hooks/useSessionTracker';
 import { useOrg } from '../contexts/OrgContext';
 
 interface TopBarProps {
   activeTab: ActiveTab;
-  heartbeat: HeartbeatState;
+  session: SessionTrackerState;
   onOpenMobileNav: () => void;
   onQuickCreateTask: () => void;
   onQuickCreateDoc: () => void;
@@ -15,40 +15,47 @@ interface TopBarProps {
 const TAB_META: Record<ActiveTab, { title: string; subtitle: string }> = {
   dashboard: {
     title: 'Operations Overview',
-    subtitle: 'Real-time agency metrics, active sprint load & financial pulse',
+    subtitle: 'Executive metrics, attendance pulse & financial receivables',
   },
   tasks: {
     title: 'Role-Locked Kanban Board',
     subtitle: 'Strict assignee drag-and-drop governance across delivery stages',
   },
   attendance: {
-    title: 'Team & Attendance Monitor',
-    subtitle: 'Spark-tier 5-minute heartbeat tracker & live availability',
+    title: 'Attendance & Login Hours',
+    subtitle: 'Automatic login tracking & 5-minute Spark heartbeat ledger',
   },
   documents: {
-    title: 'Quotation & Invoice Engine',
+    title: 'Quotations & Invoices',
     subtitle: 'Live A4 PDF builder with 1-click quotation-to-invoice conversion',
   },
   clients: {
     title: 'Clients & Payment Ledger',
-    subtitle: 'Track quoted totals, invoiced balances, and payment settlements',
+    subtitle: 'Track quoted totals, invoiced balances, and settled accounts',
+  },
+  team: {
+    title: 'Team & Role Provisioning',
+    subtitle: 'CEO/Head access directory, role assignment & multi-tenant onboarding',
   },
   settings: {
     title: 'Organization Settings',
-    subtitle: 'Company profile, GSTIN, bank & UPI details, and tenant configuration',
+    subtitle: 'Company branding, GSTIN, bank & UPI details for A4 documents',
   },
 };
 
 export const TopBar: React.FC<TopBarProps> = ({
   activeTab,
-  heartbeat,
+  session,
   onOpenMobileNav,
   onQuickCreateTask,
   onQuickCreateDoc,
 }) => {
   const { currentMember } = useOrg();
   const meta = TAB_META[activeTab];
-  const canCreateTask = currentMember?.role === 'CEO' || currentMember?.role === 'ADMIN';
+  const canCreateTask =
+    currentMember?.role === 'CEO' ||
+    currentMember?.role === 'ADMIN' ||
+    Boolean(currentMember?.isSuperAdmin);
 
   return (
     <header className="no-print sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-[#3D3A4B]/15 px-4 sm:px-6 py-3.5">
@@ -62,6 +69,11 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <Menu className="w-5 h-5" />
           </button>
+          <img
+            src="/niltydesk-logo.png"
+            alt="NiltyDesk"
+            className="lg:hidden h-8 w-auto object-contain"
+          />
           <div>
             <h1 className="font-display font-bold text-lg sm:text-xl text-[#1C3041] leading-tight">
               {meta.title}
@@ -71,18 +83,20 @@ export const TopBar: React.FC<TopBarProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          {/* Live Heartbeat Session Timer Pill */}
+          {/* Live Header Timer Pill: #89043D pulsing dot + Logged in at HH:MM AM • XXh XXm today */}
           <div
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#E3DFFF]/70 border border-[#3D3A4B]/15 text-xs font-semibold text-[#1C3041]"
-            title="Auto-synced every 5 minutes while tab is active (Firebase Spark optimized)"
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#E3DFFF]/75 border border-[#3D3A4B]/15 text-xs font-semibold text-[#1C3041]"
+            title="Auto-synced every 5 minutes while active (Firebase Spark optimized)"
           >
             <span className="relative flex h-2.5 w-2.5">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#89043D] opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#89043D]" />
             </span>
-            <span>{heartbeat.formattedToday} Logged Today</span>
+            <span>
+              Logged in at {session.firstLoginFormatted} • {session.formattedToday} today
+            </span>
             <span className="text-[10px] font-mono text-[#3D3A4B]/60 hidden md:inline">
-              :{String(heartbeat.liveSeconds).padStart(2, '0')}s
+              :{String(session.liveSeconds).padStart(2, '0')}s
             </span>
           </div>
 

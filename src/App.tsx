@@ -1,51 +1,48 @@
 import React, { useState } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { OrgProvider, useOrg } from './contexts/OrgContext';
-import { useHeartbeatTracker } from './hooks/useHeartbeatTracker';
+import { OrgProvider } from './contexts/OrgContext';
+import { useSessionTracker } from './hooks/useSessionTracker';
 import { ActiveTab } from './types';
 import { DemoBanner } from './components/DemoBanner';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { CreateTaskModal } from './components/CreateTaskModal';
 import { NewTenantModal } from './components/NewTenantModal';
-import { LoginPortal } from './pages/LoginPortal';
-import { WorkspaceOnboarding } from './pages/WorkspaceOnboarding';
-import { DashboardPage } from './pages/DashboardPage';
-import { KanbanBoardPage } from './pages/KanbanBoardPage';
-import { AttendancePage } from './pages/AttendancePage';
-import { DocumentsPage } from './pages/DocumentsPage';
-import { ClientsPage } from './pages/ClientsPage';
+import { Login } from './pages/Login';
+import { Dashboard } from './pages/Dashboard';
+import { TasksBoard } from './pages/TasksBoard';
+import { AttendanceLogs } from './pages/AttendanceLogs';
+import { InvoicesQuotations } from './pages/InvoicesQuotations';
+import { Clients } from './pages/Clients';
+import { TeamRoles } from './pages/TeamRoles';
 import { SettingsPage } from './pages/SettingsPage';
 
 const WorkspaceShell: React.FC = () => {
   const { user, loading } = useAuth();
-  const { orgLoading, needsOnboarding } = useOrg();
-  const heartbeat = useHeartbeatTracker();
+  const session = useSessionTracker();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [createTaskOpen, setCreateTaskOpen] = useState(false);
   const [newTenantOpen, setNewTenantOpen] = useState(false);
 
-  if (loading || orgLoading) {
+  if (loading) {
     return (
       <div className="min-h-screen bg-[#E3DFFF]/35 flex flex-col items-center justify-center gap-3">
-        <div className="w-11 h-11 rounded-xl bg-[#1C3041] flex items-center justify-center font-display font-extrabold text-white text-xl animate-pulse">
-          N
-        </div>
+        <img
+          src="/favicon.png"
+          alt="NiltyDesk"
+          className="w-14 h-14 object-contain animate-pulse"
+        />
         <div className="text-xs font-semibold text-[#1C3041]">
-          Loading NiltyDesk Workspace...
+          Verifying NiltyDesk Access...
         </div>
       </div>
     );
   }
 
   if (!user) {
-    return <LoginPortal />;
-  }
-
-  if (needsOnboarding) {
-    return <WorkspaceOnboarding />;
+    return <Login />;
   }
 
   return (
@@ -64,7 +61,7 @@ const WorkspaceShell: React.FC = () => {
         <div className="flex-1 flex flex-col min-w-0">
           <TopBar
             activeTab={activeTab}
-            heartbeat={heartbeat}
+            session={session}
             onOpenMobileNav={() => setMobileNavOpen(true)}
             onQuickCreateTask={() => {
               setActiveTab('tasks');
@@ -74,13 +71,16 @@ const WorkspaceShell: React.FC = () => {
           />
 
           <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
-            {activeTab === 'dashboard' && <DashboardPage onNavigate={setActiveTab} />}
+            {activeTab === 'dashboard' && <Dashboard onNavigate={setActiveTab} />}
             {activeTab === 'tasks' && (
-              <KanbanBoardPage onOpenCreateTask={() => setCreateTaskOpen(true)} />
+              <TasksBoard onOpenCreateTask={() => setCreateTaskOpen(true)} />
             )}
-            {activeTab === 'attendance' && <AttendancePage />}
-            {activeTab === 'documents' && <DocumentsPage />}
-            {activeTab === 'clients' && <ClientsPage />}
+            {activeTab === 'attendance' && <AttendanceLogs />}
+            {activeTab === 'documents' && <InvoicesQuotations />}
+            {activeTab === 'clients' && <Clients />}
+            {activeTab === 'team' && (
+              <TeamRoles onOpenNewOrgModal={() => setNewTenantOpen(true)} />
+            )}
             {activeTab === 'settings' && <SettingsPage />}
           </main>
         </div>

@@ -14,7 +14,7 @@ import { useOrg } from '../contexts/OrgContext';
 import { TaskItem, TaskPriority, TaskStatus } from '../types';
 import { formatShortDate, getInitials } from '../lib/formatters';
 
-interface KanbanBoardPageProps {
+interface TasksBoardProps {
   onOpenCreateTask: () => void;
 }
 
@@ -30,16 +30,16 @@ const PRIORITY_STYLE: Record<TaskPriority, string> = {
   LOW: 'bg-slate-100 text-[#3D3A4B] border-[#3D3A4B]/15',
 };
 
-export const KanbanBoardPage: React.FC<KanbanBoardPageProps> = ({ onOpenCreateTask }) => {
-  const { user } = useAuth();
+export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
+  const { user, binding } = useAuth();
   const { tasks, members, currentMember, moveTaskStatus, deleteTask } = useOrg();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterAssignee, setFilterAssignee] = useState<string>('ALL');
   const [lockNotice, setLockNotice] = useState<string | null>(null);
 
-  const isCEO = currentMember?.role === 'CEO';
-  const isCEOOrAdmin = currentMember?.role === 'CEO' || currentMember?.role === 'ADMIN';
+  const isCEO = currentMember?.role === 'CEO' || Boolean(binding?.isSuperAdmin);
+  const isCEOOrAdmin = isCEO || currentMember?.role === 'ADMIN';
 
   const canModifyTask = (task: TaskItem): boolean => {
     if (!user) return false;
@@ -72,7 +72,7 @@ export const KanbanBoardPage: React.FC<KanbanBoardPageProps> = ({ onOpenCreateTa
     if (!task) return;
 
     if (!canModifyTask(task)) {
-      setLockNotice('Only assigned members can update status.');
+      setLockNotice('Only assigned members or CEO can move this task.');
       window.setTimeout(() => setLockNotice(null), 3500);
       return;
     }
@@ -200,9 +200,12 @@ export const KanbanBoardPage: React.FC<KanbanBoardPageProps> = ({ onOpenCreateTa
                                   dragSnapshot.isDragging
                                     ? 'shadow-xl border-[#89043D] rotate-1'
                                     : 'border-[#3D3A4B]/15 shadow-sm hover:border-[#1C3041]/40'
-                                } ${!unlocked ? 'opacity-90 cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'}`}
+                                } ${
+                                  !unlocked
+                                    ? 'opacity-90 cursor-not-allowed'
+                                    : 'cursor-grab active:cursor-grabbing'
+                                }`}
                               >
-                                {/* Card Top Row */}
                                 <div className="flex items-center justify-between gap-2 mb-2.5">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <span
@@ -223,10 +226,11 @@ export const KanbanBoardPage: React.FC<KanbanBoardPageProps> = ({ onOpenCreateTa
                                   <div className="flex items-center gap-1">
                                     {!unlocked && (
                                       <span
-                                        className="inline-flex items-center justify-center w-6 h-6 rounded-md bg-[#E3DFFF]/70 text-[#3D3A4B]"
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#89043D]/10 text-[#89043D] text-[10px] font-semibold"
                                         title="Only assigned members can update status"
                                       >
-                                        <Lock className="w-3.5 h-3.5" />
+                                        <Lock className="w-3 h-3" />
+                                        <span>Locked</span>
                                       </span>
                                     )}
                                     {isCEOOrAdmin && (
@@ -251,7 +255,6 @@ export const KanbanBoardPage: React.FC<KanbanBoardPageProps> = ({ onOpenCreateTa
                                   </p>
                                 )}
 
-                                {/* Card Footer: Stacked Assignees + Due Date */}
                                 <div className="pt-2.5 border-t border-[#3D3A4B]/10 flex items-center justify-between gap-2">
                                   <div className="flex items-center -space-x-2">
                                     {task.assignedUsers.map((au) => (
@@ -273,14 +276,12 @@ export const KanbanBoardPage: React.FC<KanbanBoardPageProps> = ({ onOpenCreateTa
 
                                 {isCompleted && task.completedAt && (
                                   <div className="mt-2 pt-2 border-t border-[#3D3A4B]/10 text-[10px] text-[#1C3041]/75 flex items-center justify-between">
-                                    <span>
-                                      Completed {formatShortDate(task.completedAt)}
-                                    </span>
+                                    <span>Completed {formatShortDate(task.completedAt)}</span>
                                     {task.completedBy && (
                                       <span className="font-semibold">
                                         by{' '}
-                                        {members.find((m) => m.uid === task.completedBy)?.name ||
-                                          'Assignee'}
+                                        {members.find((m) => m.uid === task.completedBy)
+                                          ?.name || 'Assignee'}
                                       </span>
                                     )}
                                   </div>

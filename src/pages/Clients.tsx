@@ -15,7 +15,7 @@ import { formatCurrency } from '../lib/formatters';
 import { ClientModal } from '../components/ClientModal';
 import { RecordPaymentModal } from '../components/RecordPaymentModal';
 
-export const ClientsPage: React.FC = () => {
+export const Clients: React.FC = () => {
   const { clients } = useOrg();
 
   const [search, setSearch] = useState('');
@@ -51,7 +51,6 @@ export const ClientsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Ledger Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-4 border border-[#3D3A4B]/15 shadow-sm">
           <div className="text-xs text-[#3D3A4B]/70 font-medium">Total Quoted</div>
@@ -82,7 +81,6 @@ export const ClientsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filter Bar */}
       <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 flex-1">
           <div className="relative min-w-[220px] flex-1 max-w-xs">
@@ -127,7 +125,6 @@ export const ClientsPage: React.FC = () => {
         </button>
       </div>
 
-      {/* Client Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {filteredClients.map((client) => {
           const isSettled = client.paymentStatus === 'SETTLED';
@@ -182,7 +179,6 @@ export const ClientsPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Financial Breakdown */}
                 <div className="grid grid-cols-2 gap-2.5 p-3.5 rounded-xl bg-[#E3DFFF]/30 border border-[#3D3A4B]/10 text-xs">
                   <div>
                     <div className="text-[10px] text-[#3D3A4B]/70">Total Quoted</div>

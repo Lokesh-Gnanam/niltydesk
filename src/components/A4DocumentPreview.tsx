@@ -1,9 +1,11 @@
 import React from 'react';
 import {
   ClientSnapshot,
+  CompanyProfile,
   DocumentStatus,
   DocumentType,
   LineItem,
+  LogoSize,
   Organization,
 } from '../types';
 import { formatCurrency, formatShortDate } from '../lib/formatters';
@@ -12,6 +14,11 @@ interface A4DocumentPreviewProps {
   org: Organization;
   docType: DocumentType;
   docNumber: string;
+  customTitle?: string;
+  taxLabel?: string;
+  showBankDetails?: boolean;
+  signatoryLabel?: string;
+  companyOverride?: Partial<CompanyProfile> & { name?: string };
   status: DocumentStatus;
   issueDate: string;
   dueDate: string;
@@ -24,10 +31,21 @@ interface A4DocumentPreviewProps {
   notes: string;
 }
 
+const LOGO_SIZE_CLASS: Record<LogoSize, string> = {
+  sm: 'h-10 max-w-[150px]',
+  md: 'h-14 max-w-[205px]',
+  lg: 'h-16 max-w-[250px]',
+};
+
 export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
   org,
   docType,
   docNumber,
+  customTitle,
+  taxLabel = 'GST',
+  showBankDetails = true,
+  signatoryLabel = 'Authorized Signatory',
+  companyOverride,
   status,
   issueDate,
   dueDate,
@@ -40,28 +58,38 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
   notes,
 }) => {
   const isInvoice = docType === 'INVOICE';
-  const profile = org.companyProfile;
+  const companyName = companyOverride?.name ?? org.name;
+  const profile: CompanyProfile = {
+    ...org.companyProfile,
+    ...companyOverride,
+  };
+
+  const logoSrc = profile.logoUrl || '/niltydesk-logo.png';
+  const logoSize: LogoSize = profile.logoSize || 'md';
+  const documentBadgeTitle =
+    customTitle?.trim() || (isInvoice ? 'Tax Invoice' : 'Quotation');
 
   return (
     <div className="a4-sheet bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-lg overflow-hidden text-[#3D3A4B]">
       {/* Top Navy & Crimson Accent Header */}
       <div className="bg-[#1C3041] text-white px-7 py-6 border-b-4 border-[#89043D]">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg bg-[#89043D] flex items-center justify-center font-display font-extrabold text-white text-base">
-                {org.name.charAt(0).toUpperCase()}
-              </div>
-              <div>
-                <h2 className="font-display font-extrabold text-xl tracking-tight text-white">
-                  {org.name}
-                </h2>
-                {profile.tagline && (
-                  <p className="text-[11px] text-[#E3DFFF]/80">{profile.tagline}</p>
-                )}
-              </div>
+          <div className="max-w-sm">
+            <div className="inline-flex items-center bg-white rounded-xl px-3.5 py-2 shadow-sm mb-3">
+              <img
+                src={logoSrc}
+                alt={companyName}
+                className={`${LOGO_SIZE_CLASS[logoSize]} w-auto object-contain`}
+              />
             </div>
-            <div className="mt-3 text-[11px] text-white/75 space-y-0.5 leading-relaxed">
+
+            <h2 className="font-display font-extrabold text-lg tracking-tight text-white">
+              {companyName}
+            </h2>
+            {profile.tagline && (
+              <p className="text-[11px] text-[#E3DFFF]/80 mt-0.5">{profile.tagline}</p>
+            )}
+            <div className="mt-2.5 text-[11px] text-white/75 space-y-0.5 leading-relaxed">
               {profile.address && <div>{profile.address}</div>}
               <div>
                 {profile.email} {profile.phone ? `· ${profile.phone}` : ''}
@@ -74,7 +102,7 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
 
           <div className="text-right">
             <div className="inline-block px-3 py-1 rounded-md bg-[#89043D] text-white font-display font-bold text-xs uppercase tracking-widest mb-2">
-              {isInvoice ? 'Tax Invoice' : 'Quotation'}
+              {documentBadgeTitle}
             </div>
             <div className="font-display font-bold text-lg text-white">{docNumber}</div>
             <div className="text-[11px] text-[#E3DFFF]/85 mt-1 space-y-0.5">
@@ -126,21 +154,40 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
                 <th className="py-2.5 pr-3">Description</th>
                 <th className="py-2.5 px-2 text-right">Qty</th>
                 <th className="py-2.5 px-2 text-right">Rate (₹)</th>
-                <th className="py-2.5 px-2 text-right">GST %</th>
+                <th className="py-2.5 px-2 text-right">{taxLabel} %</th>
                 <th className="py-2.5 pl-2 text-right">Amount</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#3D3A4B]/10 text-xs">
               {lineItems.map((item, idx) => (
-                <tr key={item.id}>
+                <tr key={item.id} className="align-top">
                   <td className="py-3 pr-3 text-[#3D3A4B]/60 font-medium">{idx + 1}</td>
-                  <td className="py-3 pr-3 font-medium text-[#1C3041]">
-                    {item.description || 'Service / Deliverable'}
+                  <td className="py-3 pr-3">
+                    <div className="font-semibold text-[#1C3041]">
+                      {item.description || 'Service / Deliverable'}
+                    </div>
+                    {item.details && (
+                      <div className="text-[11px] text-[#3D3A4B]/75 mt-0.5 whitespace-pre-line leading-relaxed">
+                        {item.details}
+                      </div>
+                    )}
+                    {item.hsnSac && (
+                      <div className="text-[10px] text-[#3D3A4B]/60 mt-0.5">
+                        HSN/SAC: {item.hsnSac}
+                      </div>
+                    )}
                   </td>
-                  <td className="py-3 px-2 text-right">{item.qty}</td>
-                  <td className="py-3 px-2 text-right">{formatCurrency(item.unitPrice)}</td>
-                  <td className="py-3 px-2 text-right">{item.taxPercent}%</td>
-                  <td className="py-3 pl-2 text-right font-semibold text-[#1C3041]">
+                  <td className="py-3 px-2 text-right whitespace-nowrap">
+                    {item.qty}
+                    {item.unit ? ` ${item.unit}` : ''}
+                  </td>
+                  <td className="py-3 px-2 text-right whitespace-nowrap">
+                    {formatCurrency(item.unitPrice)}
+                  </td>
+                  <td className="py-3 px-2 text-right whitespace-nowrap">
+                    {item.taxPercent}%
+                  </td>
+                  <td className="py-3 pl-2 text-right font-semibold text-[#1C3041] whitespace-nowrap">
                     {formatCurrency(item.amount)}
                   </td>
                 </tr>
@@ -152,38 +199,40 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
         {/* Totals & Payment Details */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-3 border-t border-[#3D3A4B]/15">
           <div className="space-y-3">
-            <div className="p-3.5 rounded-xl bg-[#E3DFFF]/25 border border-[#3D3A4B]/10 text-[11px] space-y-1">
-              <div className="font-bold text-[#1C3041] uppercase tracking-wider text-[10px] mb-1">
-                Bank &amp; UPI Settlement Details
+            {showBankDetails && (
+              <div className="p-3.5 rounded-xl bg-[#E3DFFF]/25 border border-[#3D3A4B]/10 text-[11px] space-y-1">
+                <div className="font-bold text-[#1C3041] uppercase tracking-wider text-[10px] mb-1">
+                  Bank &amp; UPI Settlement Details
+                </div>
+                {profile.bankName && (
+                  <div>
+                    <span className="text-[#3D3A4B]/70">Bank:</span>{' '}
+                    <strong className="text-[#1C3041]">{profile.bankName}</strong>
+                  </div>
+                )}
+                {profile.accountNumber && (
+                  <div>
+                    <span className="text-[#3D3A4B]/70">A/C No:</span>{' '}
+                    <strong className="text-[#1C3041]">{profile.accountNumber}</strong>
+                  </div>
+                )}
+                {profile.ifsc && (
+                  <div>
+                    <span className="text-[#3D3A4B]/70">IFSC:</span>{' '}
+                    <strong className="text-[#1C3041]">{profile.ifsc}</strong>
+                  </div>
+                )}
+                {profile.upiId && (
+                  <div>
+                    <span className="text-[#3D3A4B]/70">UPI ID:</span>{' '}
+                    <strong className="text-[#89043D]">{profile.upiId}</strong>
+                  </div>
+                )}
               </div>
-              {profile.bankName && (
-                <div>
-                  <span className="text-[#3D3A4B]/70">Bank:</span>{' '}
-                  <strong className="text-[#1C3041]">{profile.bankName}</strong>
-                </div>
-              )}
-              {profile.accountNumber && (
-                <div>
-                  <span className="text-[#3D3A4B]/70">A/C No:</span>{' '}
-                  <strong className="text-[#1C3041]">{profile.accountNumber}</strong>
-                </div>
-              )}
-              {profile.ifsc && (
-                <div>
-                  <span className="text-[#3D3A4B]/70">IFSC:</span>{' '}
-                  <strong className="text-[#1C3041]">{profile.ifsc}</strong>
-                </div>
-              )}
-              {profile.upiId && (
-                <div>
-                  <span className="text-[#3D3A4B]/70">UPI ID:</span>{' '}
-                  <strong className="text-[#89043D]">{profile.upiId}</strong>
-                </div>
-              )}
-            </div>
+            )}
 
             {notes && (
-              <div className="text-[11px] text-[#3D3A4B]/80 leading-relaxed">
+              <div className="text-[11px] text-[#3D3A4B]/80 leading-relaxed whitespace-pre-line">
                 <span className="font-bold text-[#1C3041]">Notes &amp; Terms: </span>
                 {notes}
               </div>
@@ -196,7 +245,7 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
               <span className="font-semibold text-[#1C3041]">{formatCurrency(subtotal)}</span>
             </div>
             <div className="flex justify-between py-1">
-              <span className="text-[#3D3A4B]/80">GST / Tax Total</span>
+              <span className="text-[#3D3A4B]/80">{taxLabel} Total</span>
               <span className="font-semibold text-[#1C3041]">{formatCurrency(taxTotal)}</span>
             </div>
             {discount > 0 && (
@@ -218,8 +267,10 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
 
         {/* Footer */}
         <div className="pt-4 border-t border-[#3D3A4B]/10 flex items-center justify-between text-[10px] text-[#3D3A4B]/60">
-          <span>Generated via NiltyDesk · {org.name}</span>
-          <span>Authorized Signatory</span>
+          <span>
+            Generated via NiltyDesk · {companyName}
+          </span>
+          <span>{signatoryLabel}</span>
         </div>
       </div>
     </div>

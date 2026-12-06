@@ -1,10 +1,11 @@
 export type OrgPlan = 'enterprise' | 'pro' | 'starter';
-export type MemberRole = 'CEO' | 'ADMIN' | 'MEMBER';
+export type MemberRole = 'CEO' | 'ADMIN' | 'HR_MANAGER' | 'MANAGER' | 'MEMBER';
 export type TaskPriority = 'LOW' | 'MEDIUM' | 'HIGH';
 export type TaskStatus = 'TODO' | 'IN_WORKING' | 'COMPLETED';
 export type PaymentStatus = 'ONGOING' | 'SETTLED';
 export type DocumentType = 'QUOTATION' | 'INVOICE';
 export type DocumentStatus = 'DRAFT' | 'SENT' | 'APPROVED' | 'PARTIAL' | 'PAID' | 'CONVERTED';
+export type LogoSize = 'sm' | 'md' | 'lg';
 
 export interface CompanyProfile {
   tagline: string;
@@ -16,6 +17,8 @@ export interface CompanyProfile {
   accountNumber: string;
   ifsc: string;
   upiId: string;
+  logoUrl?: string;
+  logoSize?: LogoSize;
 }
 
 export interface Organization {
@@ -33,18 +36,40 @@ export interface Member {
   email: string;
   role: MemberRole;
   designation: string;
+  isSuperAdmin?: boolean;
   isOnline: boolean;
   lastSeen: string; // ISO string
+}
+
+export interface UserDirectoryEntry {
+  email: string; // lowercase doc key
+  uid: string | null;
+  orgId: string;
+  name: string;
+  designation: string;
+  role: MemberRole;
+  isSuperAdmin: boolean;
+  status: 'INVITED' | 'ACTIVE';
+  createdAt?: string;
+  lastLoginAt?: string;
+}
+
+export interface TimeLogSession {
+  loginTime: string;
+  logoutTime?: string;
 }
 
 export interface TimeLog {
   id: string; // {uid}_{YYYY-MM-DD}
   uid: string;
   userName: string;
+  userEmail: string;
   date: string; // YYYY-MM-DD
-  clockIn: string; // ISO string
-  lastHeartbeat: string; // ISO string
+  firstLoginAt: string; // ISO string
+  lastLoginAt: string; // ISO string
+  lastHeartbeatAt: string; // ISO string
   totalMinutes: number;
+  sessions: TimeLogSession[];
 }
 
 export interface AssignedUser {
@@ -96,6 +121,9 @@ export interface ClientSnapshot {
 export interface LineItem {
   id: string;
   description: string;
+  details?: string;
+  hsnSac?: string;
+  unit?: string;
   qty: number;
   unitPrice: number;
   taxPercent: number;
@@ -106,8 +134,13 @@ export interface BusinessDocument {
   id: string;
   docType: DocumentType;
   docNumber: string;
+  customTitle?: string;
+  taxLabel?: string;
+  showBankDetails?: boolean;
+  signatoryLabel?: string;
   clientId: string;
   clientSnapshot: ClientSnapshot;
+  companyOverride?: Partial<CompanyProfile> & { name?: string };
   issueDate: string;
   dueDate: string;
   lineItems: LineItem[];
@@ -132,4 +165,5 @@ export type ActiveTab =
   | 'attendance'
   | 'documents'
   | 'clients'
+  | 'team'
   | 'settings';
