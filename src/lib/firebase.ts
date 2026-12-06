@@ -23,7 +23,7 @@ export const RAW_HEAD_ADMIN_EMAIL = (
   .trim()
   .toLowerCase();
 
-export const HEAD_ADMIN_EMAIL = RAW_HEAD_ADMIN_EMAIL || 'aarav@nilty.tech';
+export const HEAD_ADMIN_EMAIL = RAW_HEAD_ADMIN_EMAIL || 'ceo@nilty.tech';
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey &&

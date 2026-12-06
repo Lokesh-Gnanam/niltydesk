@@ -52,6 +52,11 @@ service cloud.firestore {
       return isOrgMember(orgId) && memberRole(orgId) in ['CEO', 'ADMIN', 'HR_MANAGER', 'MANAGER'];
     }
 
+    function isBootstrapPending() {
+      return !exists(/databases/$(database)/documents/organizations/nilty_hq)
+        || (authEmail() == 'ceo@nilty.tech' && !exists(dirPath('ceo@nilty.tech')));
+    }
+
     // --- Closed Invite-Only User Directory (/user_directory/{email}) ---
     match /user_directory/{email} {
       allow read: if isSignedIn() && (
@@ -67,7 +72,7 @@ service cloud.firestore {
           && request.resource.data.isSuperAdmin == false
         )
         || (
-          !exists(/databases/$(database)/documents/organizations/nilty_hq)
+          isBootstrapPending()
           && authEmail() == email
           && request.resource.data.orgId == 'nilty_hq'
           && request.resource.data.role == 'CEO'
@@ -95,7 +100,7 @@ service cloud.firestore {
     // --- Multi-Tenant Organizations (/organizations/{orgId}) ---
     match /organizations/{orgId} {
       // Allow checking existence of nilty_hq on initial head bootstrap; otherwise require membership
-      allow read: if isOrgMember(orgId) || isSuperAdmin() || (isSignedIn() && orgId == 'nilty_hq' && !exists(/databases/$(database)/documents/organizations/nilty_hq));
+      allow read: if isOrgMember(orgId) || isSuperAdmin() || (isSignedIn() && orgId == 'nilty_hq' && isBootstrapPending());
 
       allow create: if isSignedIn() && (
         isSuperAdmin()
@@ -115,6 +120,13 @@ service cloud.firestore {
         allow create: if isSignedIn() && (
           isSuperAdmin()
           || isCEO(orgId)
+          || (
+            orgId == 'nilty_hq'
+            && isBootstrapPending()
+            && request.auth.uid == uid
+            && request.resource.data.role == 'CEO'
+            && request.resource.data.isSuperAdmin == true
+          )
           || (
             request.auth.uid == uid
             && isDirectoryMember()

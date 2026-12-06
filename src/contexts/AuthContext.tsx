@@ -5,7 +5,15 @@ import {
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
-import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import {
+  doc,
+  getDoc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
 import {
   auth,
   db,
@@ -92,76 +100,82 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const dirRef = doc(db, 'user_directory', email);
     const dirSnap = await getDoc(dirRef);
 
-    // Check if nilty_hq exists for first-ever workspace head bootstrap
-    let shouldBootstrapHead = false;
     if (!dirSnap.exists()) {
       const orgRef = doc(db, 'organizations', 'nilty_hq');
-      const orgSnap = await getDoc(orgRef).catch(() => null);
-      const isDefaultEnvEmail =
-        !RAW_HEAD_ADMIN_EMAIL || RAW_HEAD_ADMIN_EMAIL === 'ceo@nilty.tech';
+      let orgExists = false;
+      let shouldBootstrapHead = email === HEAD_ADMIN_EMAIL;
 
-      if (email === HEAD_ADMIN_EMAIL) {
-        shouldBootstrapHead = true;
-      } else if (orgSnap && !orgSnap.exists() && isDefaultEnvEmail) {
-        // First authenticated user on a fresh project when VITE_HEAD_ADMIN_EMAIL is not customized
-        shouldBootstrapHead = true;
+      if (!shouldBootstrapHead) {
+        const isDefaultEnvEmail =
+          !RAW_HEAD_ADMIN_EMAIL || RAW_HEAD_ADMIN_EMAIL === 'ceo@nilty.tech';
+        if (isDefaultEnvEmail) {
+          const orgSnap = await getDoc(orgRef);
+          orgExists = orgSnap.exists();
+          if (!orgExists) {
+            shouldBootstrapHead = true;
+          }
+        }
+      } else {
+        const orgSnap = await getDoc(orgRef);
+        orgExists = orgSnap.exists();
       }
-    }
 
-    if (!dirSnap.exists() && shouldBootstrapHead) {
-      const orgRef = doc(db, 'organizations', 'nilty_hq');
-      const orgSnap = await getDoc(orgRef).catch(() => null);
-      if (!orgSnap || !orgSnap.exists()) {
-        await setDoc(orgRef, {
-          name: DEFAULT_NILTY_ORG.name,
-          subdomain: DEFAULT_NILTY_ORG.subdomain,
-          plan: DEFAULT_NILTY_ORG.plan,
-          companyProfile: DEFAULT_NILTY_ORG.companyProfile,
+      if (shouldBootstrapHead) {
+        const ceoName = fbUser.displayName || email.split('@')[0] || 'Founder & CEO';
+        const ceoDesignation = 'Founder & Chief Executive Officer';
+
+        const batch = writeBatch(db);
+        if (!orgExists) {
+          batch.set(orgRef, {
+            name: DEFAULT_NILTY_ORG.name,
+            subdomain: DEFAULT_NILTY_ORG.subdomain,
+            plan: DEFAULT_NILTY_ORG.plan,
+            companyProfile: DEFAULT_NILTY_ORG.companyProfile,
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        batch.set(dirRef, {
+          email,
+          uid: fbUser.uid,
+          orgId: 'nilty_hq',
+          name: ceoName,
+          designation: ceoDesignation,
+          role: 'CEO' as MemberRole,
+          isSuperAdmin: true,
+          status: 'ACTIVE',
           createdAt: serverTimestamp(),
+          lastLoginAt: serverTimestamp(),
         });
+
+        batch.set(doc(db, 'organizations', 'nilty_hq', 'members', fbUser.uid), {
+          uid: fbUser.uid,
+          name: ceoName,
+          email,
+          role: 'CEO' as MemberRole,
+          designation: ceoDesignation,
+          isSuperAdmin: true,
+          isOnline: true,
+          lastSeen: serverTimestamp(),
+        });
+
+        await batch.commit();
+
+        setUser({ uid: fbUser.uid, email, displayName: ceoName });
+        setBinding({
+          orgId: 'nilty_hq',
+          role: 'CEO',
+          isSuperAdmin: true,
+          name: ceoName,
+          designation: ceoDesignation,
+        });
+      } else {
+        await firebaseSignOut(auth);
+        setAuthError(ACCESS_DENIED_MESSAGE);
+        setUser(null);
+        setBinding(null);
+        return;
       }
-
-      const ceoName = fbUser.displayName || email.split('@')[0] || 'Founder & CEO';
-      const ceoDesignation = 'Founder & Chief Executive Officer';
-
-      await setDoc(doc(db, 'organizations', 'nilty_hq', 'members', fbUser.uid), {
-        uid: fbUser.uid,
-        name: ceoName,
-        email,
-        role: 'CEO' as MemberRole,
-        designation: ceoDesignation,
-        isSuperAdmin: true,
-        isOnline: true,
-        lastSeen: serverTimestamp(),
-      });
-
-      await setDoc(dirRef, {
-        email,
-        uid: fbUser.uid,
-        orgId: 'nilty_hq',
-        name: ceoName,
-        designation: ceoDesignation,
-        role: 'CEO' as MemberRole,
-        isSuperAdmin: true,
-        status: 'ACTIVE',
-        createdAt: serverTimestamp(),
-        lastLoginAt: serverTimestamp(),
-      });
-
-      setUser({ uid: fbUser.uid, email, displayName: ceoName });
-      setBinding({
-        orgId: 'nilty_hq',
-        role: 'CEO',
-        isSuperAdmin: true,
-        name: ceoName,
-        designation: ceoDesignation,
-      });
-    } else if (!dirSnap.exists()) {
-      await firebaseSignOut(auth);
-      setAuthError(ACCESS_DENIED_MESSAGE);
-      setUser(null);
-      setBinding(null);
-      return;
     } else {
       const dirData = dirSnap.data() as UserDirectoryEntry;
       const targetOrgId = dirData.orgId || 'nilty_hq';
