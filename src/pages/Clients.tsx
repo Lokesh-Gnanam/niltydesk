@@ -8,6 +8,7 @@ import {
   Mail,
   Phone,
   Edit3,
+  Trash2,
 } from 'lucide-react';
 import { useOrg } from '../contexts/OrgContext';
 import { Client, PaymentStatus } from '../types';
@@ -16,7 +17,11 @@ import { ClientModal } from '../components/ClientModal';
 import { RecordPaymentModal } from '../components/RecordPaymentModal';
 
 export const Clients: React.FC = () => {
-  const { clients } = useOrg();
+  const { clients, deleteClient, currentMember } = useOrg();
+  const canDelete =
+    currentMember?.role === 'CEO' ||
+    currentMember?.role === 'ADMIN' ||
+    Boolean(currentMember?.isSuperAdmin);
 
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'ALL' | PaymentStatus>('ALL');
@@ -212,17 +217,29 @@ export const Clients: React.FC = () => {
               </div>
 
               <div className="pt-3 border-t border-[#3D3A4B]/10 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingClient(client);
-                    setClientModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#3D3A4B]/20 text-xs font-semibold text-[#1C3041] hover:bg-[#E3DFFF]/35"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Edit</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingClient(client);
+                      setClientModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#3D3A4B]/20 text-xs font-semibold text-[#1C3041] hover:bg-[#E3DFFF]/35"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => deleteClient(client.id)}
+                      className="p-1.5 rounded-lg border border-[#3D3A4B]/15 text-[#3D3A4B]/60 hover:text-[#89043D] hover:border-[#89043D]/30 transition-colors"
+                      title="Delete client"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
 
                 <button
                   type="button"

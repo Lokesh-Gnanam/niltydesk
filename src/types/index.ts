@@ -57,6 +57,7 @@ export interface UserDirectoryEntry {
 export interface TimeLogSession {
   loginTime: string;
   logoutTime?: string;
+  durationMinutes?: number;
 }
 
 export interface TimeLog {

@@ -19,7 +19,7 @@ const PREVIEW_SIZE_CLASS: Record<LogoSize, string> = {
 };
 
 export const SettingsPage: React.FC = () => {
-  const { activeOrg, updateCompanyProfile, currentMember } = useOrg();
+  const { activeOrg, orgLoading, updateCompanyProfile, currentMember } = useOrg();
 
   const [name, setName] = useState('');
   const [tagline, setTagline] = useState('');
@@ -56,7 +56,13 @@ export const SettingsPage: React.FC = () => {
     setLogoSize(activeOrg.companyProfile.logoSize || 'md');
   }, [activeOrg]);
 
-  if (!activeOrg) return null;
+  if (!activeOrg) {
+    return (
+      <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-10 text-center text-xs font-semibold text-[#1C3041]">
+        {orgLoading ? 'Loading organization settings...' : 'Initializing organization settings...'}
+      </div>
+    );
+  }
 
   const canEdit =
     currentMember?.role === 'CEO' ||

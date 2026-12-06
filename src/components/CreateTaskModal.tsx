@@ -25,6 +25,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ open, onClose 
   if (!open) return null;
 
   const creatorRole = currentMember?.role;
+  const assignableRoster =
+    members.length > 0 ? members : currentMember ? [currentMember] : [];
 
   const toggleMember = (uid: string) => {
     setAssignedTo((prev) =>
@@ -146,7 +148,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ open, onClose 
               </span>
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto p-1">
-              {members.map((m) => {
+              {assignableRoster.map((m) => {
                 const selected = assignedTo.includes(m.uid);
                 const eligible = canAssignTaskTo(
                   creatorRole,

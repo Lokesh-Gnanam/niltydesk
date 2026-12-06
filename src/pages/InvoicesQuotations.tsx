@@ -40,6 +40,7 @@ import { A4DocumentPreview } from '../components/A4DocumentPreview';
 export const InvoicesQuotations: React.FC = () => {
   const {
     activeOrg,
+    orgLoading,
     clients,
     documents,
     createDocument,
@@ -364,7 +365,13 @@ export const InvoicesQuotations: React.FC = () => {
     }
   };
 
-  if (!activeOrg) return null;
+  if (!activeOrg) {
+    return (
+      <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-10 text-center text-xs font-semibold text-[#1C3041]">
+        {orgLoading ? 'Loading workspace documents...' : 'Initializing organization workspace...'}
+      </div>
+    );
+  }
 
   const currentLogoSrc =
     companyOverride.logoUrl || activeOrg.companyProfile.logoUrl || '/niltydesk-logo.png';

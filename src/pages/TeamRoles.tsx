@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   UserPlus,
   ShieldCheck,
@@ -10,7 +10,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useOrg } from '../contexts/OrgContext';
 import { ALL_ROLES, formatRoleLabel } from '../lib/roles';
-import { MemberRole } from '../types';
+import { MemberRole, UserDirectoryEntry } from '../types';
 
 interface TeamRolesProps {
   onOpenNewOrgModal: () => void;
@@ -21,6 +21,7 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
   const {
     activeOrg,
     organizations,
+    members,
     directoryEntries,
     currentMember,
     provisionTeamMember,
@@ -28,20 +29,74 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
     revokeMemberAccess,
   } = useOrg();
 
+  const orgOptions = useMemo(() => {
+    if (organizations.length > 0) return organizations;
+    if (activeOrg) return [activeOrg];
+    return [
+      {
+        id: 'nilty_hq',
+        name: 'Nilty Technologies',
+        subdomain: 'nilty',
+        plan: 'enterprise' as const,
+        companyProfile: {
+          tagline: '',
+          email: '',
+          phone: '',
+          address: '',
+          gstin: '',
+          bankName: '',
+          accountNumber: '',
+          ifsc: '',
+          upiId: '',
+        },
+      },
+    ];
+  }, [organizations, activeOrg]);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [designation, setDesignation] = useState('');
-  const [orgId, setOrgId] = useState(activeOrg?.id || 'nilty_hq');
+  const [orgId, setOrgId] = useState(activeOrg?.id || orgOptions[0]?.id || 'nilty_hq');
   const [role, setRole] = useState<MemberRole>('MEMBER');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (activeOrg?.id && !orgOptions.some((o) => o.id === orgId)) {
+      setOrgId(activeOrg.id);
+    }
+  }, [activeOrg?.id, orgOptions, orgId]);
+
   const isCEOOrHead =
     currentMember?.role === 'CEO' ||
     Boolean(currentMember?.isSuperAdmin) ||
     Boolean(binding?.isSuperAdmin);
+
+  // Merge /user_directory entries with active org /members so current users always display
+  const mergedUsers = useMemo(() => {
+    const map = new Map<string, UserDirectoryEntry>();
+    for (const d of directoryEntries) {
+      map.set(d.email.toLowerCase(), d);
+    }
+    for (const m of members) {
+      const key = m.email.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, {
+          email: m.email,
+          uid: m.uid,
+          orgId: activeOrg?.id || 'nilty_hq',
+          name: m.name,
+          designation: m.designation,
+          role: m.role,
+          isSuperAdmin: Boolean(m.isSuperAdmin),
+          status: 'ACTIVE',
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [directoryEntries, members, activeOrg?.id]);
 
   if (!isCEOOrHead) {
     return (
@@ -93,7 +148,6 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
 
   return (
     <div className="space-y-6">
-      {/* Top Info Banner */}
       <div className="bg-[#1C3041] text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#89043D] flex items-center justify-center shrink-0">
@@ -136,7 +190,6 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
         </div>
       )}
 
-      {/* Provision User Form */}
       <form
         onSubmit={handleProvision}
         className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-5 shadow-sm space-y-4"
@@ -207,9 +260,10 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
             <select
               value={orgId}
               onChange={(e) => setOrgId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-[#3D3A4B]/20 text-xs bg-white"
+              aria-label="Select organization orgId"
+              className="w-full px-3 py-2 rounded-xl border border-[#3D3A4B]/20 text-xs bg-white font-medium text-[#1C3041]"
             >
-              {organizations.map((o) => (
+              {orgOptions.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name} ({o.id})
                 </option>
@@ -252,14 +306,13 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
         </div>
       </form>
 
-      {/* Provisioned Directory Table */}
       <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-sm overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[#3D3A4B]/10 flex items-center justify-between">
           <h3 className="font-display font-bold text-sm text-[#1C3041]">
-            Authorized Personnel Roster (/user_directory)
+            Current Users &amp; Authorized Roster
           </h3>
           <span className="text-xs text-[#3D3A4B]/70">
-            {directoryEntries.length} authorized accounts
+            {mergedUsers.length} authorized users
           </span>
         </div>
 
@@ -275,7 +328,7 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#3D3A4B]/10">
-              {directoryEntries.map((entry) => {
+              {mergedUsers.map((entry) => {
                 const isSelf = entry.email.toLowerCase() === user?.email.toLowerCase();
                 return (
                   <tr key={entry.email} className="hover:bg-[#E3DFFF]/15">
@@ -285,6 +338,11 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
                         {entry.isSuperAdmin && (
                           <span className="ml-1 px-1.5 py-0.5 rounded bg-[#89043D] text-white text-[9px] font-bold uppercase">
                             SUPER ADMIN
+                          </span>
+                        )}
+                        {isSelf && (
+                          <span className="ml-1 px-1.5 py-0.5 rounded bg-[#E5E8B6] text-[#1C3041] text-[9px] font-bold uppercase">
+                            YOU
                           </span>
                         )}
                       </div>

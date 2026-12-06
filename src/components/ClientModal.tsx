@@ -24,6 +24,7 @@ export const ClientModal: React.FC<ClientModalProps> = ({
   const [address, setAddress] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (editingClient) {
@@ -50,6 +51,7 @@ export const ClientModal: React.FC<ClientModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!clientName.trim() || !companyName.trim()) return;
+    setErrorMsg(null);
     setSaving(true);
     try {
       if (editingClient) {
@@ -74,6 +76,8 @@ export const ClientModal: React.FC<ClientModalProps> = ({
         });
       }
       onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save client.');
     } finally {
       setSaving(false);
     }
@@ -99,6 +103,11 @@ export const ClientModal: React.FC<ClientModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-[#89043D]/10 border border-[#89043D]/30 text-xs text-[#89043D] font-semibold">
+              {errorMsg}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#1C3041] mb-1">

@@ -8,7 +8,6 @@ import {
   getDocs,
   increment,
   onSnapshot,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -68,10 +67,17 @@ function toIso(val: unknown, fallback = ''): string {
   if (!val) return fallback;
   if (typeof val === 'string') return val;
   if (val instanceof Date) return val.toISOString();
-  if (typeof val === 'object' && val !== null && 'toDate' in val) {
-    const fn = (val as { toDate?: () => Date }).toDate;
-    if (typeof fn === 'function') {
-      return fn().toISOString();
+  if (typeof val === 'object' && val !== null) {
+    const maybeTs = val as { toDate?: () => Date; seconds?: number };
+    if (typeof maybeTs.toDate === 'function') {
+      try {
+        return maybeTs.toDate().toISOString();
+      } catch {
+        return fallback;
+      }
+    }
+    if (typeof maybeTs.seconds === 'number') {
+      return new Date(maybeTs.seconds * 1000).toISOString();
     }
   }
   return fallback;
@@ -190,6 +196,7 @@ interface OrgContextValue {
   deleteTask: (taskId: string) => Promise<void>;
   createClient: (input: CreateClientInput) => Promise<string>;
   updateClient: (clientId: string, updates: Partial<Client>) => Promise<void>;
+  deleteClient: (clientId: string) => Promise<void>;
   recordClientPayment: (clientId: string, amount: number, note?: string) => Promise<void>;
   createDocument: (input: CreateDocumentInput) => Promise<BusinessDocument>;
   updateDocument: (docId: string, updates: Partial<BusinessDocument>) => Promise<void>;
@@ -266,24 +273,29 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
           if (!cancelled) {
             setFbOrgs(all);
-            setFbActiveOrgId((prev) => prev || binding.orgId);
+            const targetId = all.some((o) => o.id === binding.orgId)
+              ? binding.orgId
+              : all[0]?.id || binding.orgId;
+            setFbActiveOrgId(targetId);
+            const matched = all.find((o) => o.id === targetId) || null;
+            if (matched) setFbActiveOrg(matched);
             setFbLoading(false);
           }
         } else {
           const oSnap = await getDoc(doc(db, 'organizations', binding.orgId));
           if (oSnap.exists() && !cancelled) {
             const data = oSnap.data();
-            setFbOrgs([
-              {
-                id: oSnap.id,
-                name: data.name,
-                subdomain: data.subdomain,
-                plan: data.plan || 'pro',
-                companyProfile: data.companyProfile,
-                createdAt: toIso(data.createdAt),
-              },
-            ]);
+            const orgObj: Organization = {
+              id: oSnap.id,
+              name: data.name,
+              subdomain: data.subdomain,
+              plan: data.plan || 'pro',
+              companyProfile: data.companyProfile,
+              createdAt: toIso(data.createdAt),
+            };
+            setFbOrgs([orgObj]);
             setFbActiveOrgId(binding.orgId);
+            setFbActiveOrg(orgObj);
             setFbLoading(false);
           }
         }
@@ -340,111 +352,123 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
 
     const unsubTasks = onSnapshot(
-      query(collection(db, 'organizations', orgId, 'tasks'), orderBy('createdAt', 'desc')),
+      collection(db, 'organizations', orgId, 'tasks'),
       (snap) => {
-        const list: TaskItem[] = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            title: data.title || '',
-            description: data.description || '',
-            priority: data.priority || 'MEDIUM',
-            status: data.status || 'TODO',
-            assignedTo: Array.isArray(data.assignedTo) ? data.assignedTo : [],
-            assignedUsers: Array.isArray(data.assignedUsers) ? data.assignedUsers : [],
-            createdBy: data.createdBy || '',
-            dueDate: data.dueDate || '',
-            createdAt: toIso(data.createdAt, new Date().toISOString()),
-            completedAt: data.completedAt ? toIso(data.completedAt) : null,
-            completedBy: data.completedBy || null,
-          };
-        });
+        const list: TaskItem[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              title: data.title || '',
+              description: data.description || '',
+              priority: data.priority || 'MEDIUM',
+              status: data.status || 'TODO',
+              assignedTo: Array.isArray(data.assignedTo) ? data.assignedTo : [],
+              assignedUsers: Array.isArray(data.assignedUsers) ? data.assignedUsers : [],
+              createdBy: data.createdBy || '',
+              dueDate: data.dueDate || '',
+              createdAt: toIso(data.createdAt, new Date().toISOString()),
+              completedAt: data.completedAt ? toIso(data.completedAt) : null,
+              completedBy: data.completedBy || null,
+            };
+          })
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         setFbTasks(list);
-      }
+      },
+      (err) => console.error('Tasks listener error:', err)
     );
 
     const unsubClients = onSnapshot(
-      query(collection(db, 'organizations', orgId, 'clients'), orderBy('updatedAt', 'desc')),
+      collection(db, 'organizations', orgId, 'clients'),
       (snap) => {
-        const list: Client[] = snap.docs.map((d) => {
-          const data = d.data();
-          const totalInvoiced = Number(data.totalInvoiced || 0);
-          const totalPaid = Number(data.totalPaid || 0);
-          const balanceDue = Math.max(0, totalInvoiced - totalPaid);
-          return {
-            id: d.id,
-            clientName: data.clientName || '',
-            companyName: data.companyName || '',
-            email: data.email || '',
-            phone: data.phone || '',
-            gstin: data.gstin || '',
-            address: data.address || '',
-            paymentStatus: data.paymentStatus || (balanceDue <= 0 ? 'SETTLED' : 'ONGOING'),
-            totalQuoted: Number(data.totalQuoted || 0),
-            totalInvoiced,
-            totalPaid,
-            balanceDue,
-            notes: data.notes || '',
-            updatedAt: toIso(data.updatedAt, new Date().toISOString()),
-          };
-        });
+        const list: Client[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const totalInvoiced = Number(data.totalInvoiced || 0);
+            const totalPaid = Number(data.totalPaid || 0);
+            const balanceDue = Math.max(0, totalInvoiced - totalPaid);
+            return {
+              id: d.id,
+              clientName: data.clientName || '',
+              companyName: data.companyName || '',
+              email: data.email || '',
+              phone: data.phone || '',
+              gstin: data.gstin || '',
+              address: data.address || '',
+              paymentStatus: data.paymentStatus || (balanceDue <= 0 ? 'SETTLED' : 'ONGOING'),
+              totalQuoted: Number(data.totalQuoted || 0),
+              totalInvoiced,
+              totalPaid,
+              balanceDue,
+              notes: data.notes || '',
+              updatedAt: toIso(data.updatedAt, new Date().toISOString()),
+            };
+          })
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
         setFbClients(list);
-      }
+      },
+      (err) => console.error('Clients listener error:', err)
     );
 
     const unsubDocs = onSnapshot(
-      query(collection(db, 'organizations', orgId, 'documents'), orderBy('createdAt', 'desc')),
+      collection(db, 'organizations', orgId, 'documents'),
       (snap) => {
-        const list: BusinessDocument[] = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            docType: data.docType || 'QUOTATION',
-            docNumber: data.docNumber || '',
-            customTitle: data.customTitle,
-            taxLabel: data.taxLabel,
-            showBankDetails: data.showBankDetails,
-            signatoryLabel: data.signatoryLabel,
-            clientId: data.clientId || '',
-            clientSnapshot: data.clientSnapshot,
-            companyOverride: data.companyOverride,
-            issueDate: data.issueDate || '',
-            dueDate: data.dueDate || '',
-            lineItems: Array.isArray(data.lineItems) ? data.lineItems : [],
-            subtotal: Number(data.subtotal || 0),
-            taxTotal: Number(data.taxTotal || 0),
-            discount: Number(data.discount || 0),
-            grandTotal: Number(data.grandTotal || 0),
-            status: data.status || 'DRAFT',
-            notes: data.notes || '',
-            createdAt: toIso(data.createdAt, new Date().toISOString()),
-          };
-        });
+        const list: BusinessDocument[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              docType: data.docType || 'QUOTATION',
+              docNumber: data.docNumber || '',
+              customTitle: data.customTitle,
+              taxLabel: data.taxLabel,
+              showBankDetails: data.showBankDetails,
+              signatoryLabel: data.signatoryLabel,
+              clientId: data.clientId || '',
+              clientSnapshot: data.clientSnapshot,
+              companyOverride: data.companyOverride,
+              issueDate: data.issueDate || '',
+              dueDate: data.dueDate || '',
+              lineItems: Array.isArray(data.lineItems) ? data.lineItems : [],
+              subtotal: Number(data.subtotal || 0),
+              taxTotal: Number(data.taxTotal || 0),
+              discount: Number(data.discount || 0),
+              grandTotal: Number(data.grandTotal || 0),
+              status: data.status || 'DRAFT',
+              notes: data.notes || '',
+              createdAt: toIso(data.createdAt, new Date().toISOString()),
+            };
+          })
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
         setFbDocuments(list);
-      }
+      },
+      (err) => console.error('Documents listener error:', err)
     );
 
     const unsubLogs = onSnapshot(
-      query(collection(db, 'organizations', orgId, 'time_logs'), orderBy('date', 'desc')),
+      collection(db, 'organizations', orgId, 'time_logs'),
       (snap) => {
-        const list: TimeLog[] = snap.docs.map((d) => {
-          const data = d.data();
-          const firstLogin = toIso(data.firstLoginAt || data.clockIn, new Date().toISOString());
-          return {
-            id: d.id,
-            uid: data.uid || '',
-            userName: data.userName || 'Team Member',
-            userEmail: data.userEmail || '',
-            date: data.date || '',
-            firstLoginAt: firstLogin,
-            lastLoginAt: toIso(data.lastLoginAt, firstLogin),
-            lastHeartbeatAt: toIso(data.lastHeartbeatAt || data.lastHeartbeat, firstLogin),
-            totalMinutes: Number(data.totalMinutes || 0),
-            sessions: Array.isArray(data.sessions) ? data.sessions : [],
-          };
-        });
+        const list: TimeLog[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            const firstLogin = toIso(data.firstLoginAt || data.clockIn, new Date().toISOString());
+            return {
+              id: d.id,
+              uid: data.uid || '',
+              userName: data.userName || 'Team Member',
+              userEmail: data.userEmail || '',
+              date: data.date || '',
+              firstLoginAt: firstLogin,
+              lastLoginAt: toIso(data.lastLoginAt, firstLogin),
+              lastHeartbeatAt: toIso(data.lastHeartbeatAt || data.lastHeartbeat, firstLogin),
+              totalMinutes: Number(data.totalMinutes || 0),
+              sessions: Array.isArray(data.sessions) ? data.sessions : [],
+            };
+          })
+          .sort((a, b) => b.date.localeCompare(a.date));
         setFbTimeLogs(list);
-      }
+      },
+      (err) => console.error('Time logs listener error:', err)
     );
 
     // Subscribe to /user_directory only for CEO / Super-Admin
@@ -488,8 +512,10 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const organizations = useMemo(() => {
     if (isDemoMode) return Object.values(demoStore.orgs).map((b) => b.org);
-    return fbOrgs;
-  }, [isDemoMode, demoStore, fbOrgs]);
+    if (fbOrgs.length > 0) return fbOrgs;
+    if (fbActiveOrg) return [fbActiveOrg];
+    return [];
+  }, [isDemoMode, demoStore, fbOrgs, fbActiveOrg]);
 
   const activeOrg = isDemoMode ? activeDemoBucket?.org || null : fbActiveOrg;
   const members = isDemoMode ? activeDemoBucket?.members || [] : fbMembers;
@@ -1067,11 +1093,38 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (!db) return '';
+      const { id: _omitId, ...firestoreClient } = newClient;
       const ref = await addDoc(collection(db, 'organizations', activeOrg.id, 'clients'), {
-        ...newClient,
+        ...firestoreClient,
         updatedAt: serverTimestamp(),
       });
       return ref.id;
+    },
+    [activeOrg, isDemoMode]
+  );
+
+  const deleteClient = useCallback(
+    async (clientId: string) => {
+      if (!activeOrg) return;
+      if (isDemoMode) {
+        setDemoStore((prev) => {
+          const bucket = prev.orgs[activeOrg.id];
+          if (!bucket) return prev;
+          return {
+            ...prev,
+            orgs: {
+              ...prev.orgs,
+              [activeOrg.id]: {
+                ...bucket,
+                clients: bucket.clients.filter((c) => c.id !== clientId),
+              },
+            },
+          };
+        });
+        return;
+      }
+      if (!db) return;
+      await deleteDoc(doc(db, 'organizations', activeOrg.id, 'clients', clientId));
     },
     [activeOrg, isDemoMode]
   );
@@ -1639,12 +1692,13 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }).catch(() => {});
   }, [activeOrg, user, isDemoMode]);
 
-  // Stamp logoutTime on explicit Sign Out
+  // Stamp logoutTime & session duration on explicit Sign Out
   const recordLogoutSession = useCallback(async () => {
     if (!activeOrg || !user) return;
     const dateKey = getTodayDateKey();
     const logId = `${user.uid}_${dateKey}`;
     const nowIso = new Date().toISOString();
+    const nowMs = Date.now();
 
     if (isDemoMode) {
       setDemoStore((prev) => {
@@ -1659,13 +1713,24 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               timeLogs: bucket.timeLogs.map((l) => {
                 if (l.id !== logId) return l;
                 const sessions = [...l.sessions];
+                let extraMins = 0;
                 if (sessions.length > 0 && !sessions[sessions.length - 1].logoutTime) {
+                  const loginMs = new Date(sessions[sessions.length - 1].loginTime).getTime();
+                  const sessDur = Math.max(0, Math.round((nowMs - loginMs) / 60000));
+                  const lastHbMs = new Date(l.lastHeartbeatAt || l.lastLoginAt).getTime();
+                  extraMins = Math.min(240, Math.max(0, Math.floor((nowMs - lastHbMs) / 60000)));
                   sessions[sessions.length - 1] = {
                     ...sessions[sessions.length - 1],
                     logoutTime: nowIso,
+                    durationMinutes: sessDur,
                   };
                 }
-                return { ...l, lastHeartbeatAt: nowIso, sessions };
+                return {
+                  ...l,
+                  lastHeartbeatAt: nowIso,
+                  totalMinutes: l.totalMinutes + extraMins,
+                  sessions,
+                };
               }),
               members: bucket.members.map((m) =>
                 m.uid === user.uid ? { ...m, isOnline: false, lastSeen: nowIso } : m
@@ -1683,14 +1748,22 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (snap.exists()) {
       const data = snap.data();
       const sessions = Array.isArray(data.sessions) ? [...data.sessions] : [];
+      let extraMins = 0;
       if (sessions.length > 0 && !sessions[sessions.length - 1].logoutTime) {
+        const loginMs = new Date(sessions[sessions.length - 1].loginTime).getTime();
+        const sessDur = Math.max(0, Math.round((nowMs - loginMs) / 60000));
+        const lastHbIso = toIso(data.lastHeartbeatAt || data.lastLoginAt, nowIso);
+        const lastHbMs = new Date(lastHbIso).getTime();
+        extraMins = Math.min(240, Math.max(0, Math.floor((nowMs - lastHbMs) / 60000)));
         sessions[sessions.length - 1] = {
           ...sessions[sessions.length - 1],
           logoutTime: nowIso,
+          durationMinutes: sessDur,
         };
       }
       await updateDoc(logRef, {
         lastHeartbeatAt: serverTimestamp(),
+        ...(extraMins > 0 ? { totalMinutes: increment(extraMins) } : {}),
         sessions,
       });
     }
@@ -1745,6 +1818,7 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteTask,
         createClient,
         updateClient,
+        deleteClient,
         recordClientPayment,
         createDocument,
         updateDocument,
