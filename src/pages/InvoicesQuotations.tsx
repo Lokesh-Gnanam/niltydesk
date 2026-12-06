@@ -208,7 +208,10 @@ export const InvoicesQuotations: React.FC = () => {
     setLogoError(null);
     try {
       const dataUrl = await processLogoUpload(file);
-      setCompanyOverride((prev) => ({ ...prev, logoUrl: dataUrl }));
+      setCompanyOverride((prev) => {
+        const { logoUrl: _omit, ...rest } = prev;
+        return rest;
+      });
       await updateCompanyProfile({ logoUrl: dataUrl });
       showToast('Company logo updated across your workspace & A4 documents!');
     } catch (err) {
@@ -219,12 +222,18 @@ export const InvoicesQuotations: React.FC = () => {
   };
 
   const handleLogoSizeChange = async (size: LogoSize) => {
-    setCompanyOverride((prev) => ({ ...prev, logoSize: size }));
+    setCompanyOverride((prev) => {
+      const { logoSize: _omit, ...rest } = prev;
+      return rest;
+    });
     await updateCompanyProfile({ logoSize: size });
   };
 
   const handleResetLogo = async () => {
-    setCompanyOverride((prev) => ({ ...prev, logoUrl: '/niltydesk-logo.png', logoSize: 'md' }));
+    setCompanyOverride((prev) => {
+      const { logoUrl: _omitUrl, logoSize: _omitSz, ...rest } = prev;
+      return rest;
+    });
     await updateCompanyProfile({ logoUrl: '/niltydesk-logo.png', logoSize: 'md' });
     showToast('Reset to default NiltyDesk logo.');
   };

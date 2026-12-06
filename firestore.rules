@@ -110,7 +110,7 @@ service cloud.firestore {
         )
       );
 
-      allow update: if isCEO(orgId) || isSuperAdmin();
+      allow update: if isCEOOrAdmin(orgId) || isSuperAdmin();
       allow delete: if isSuperAdmin();
 
       // Members subcollection

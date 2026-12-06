@@ -36,6 +36,7 @@ export const SettingsPage: React.FC = () => {
   const [logoError, setLogoError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -73,9 +74,13 @@ export const SettingsPage: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file || !canEdit) return;
     setLogoError(null);
+    setSaveError(null);
     try {
       const processed = await processLogoUpload(file);
       setLogoUrl(processed);
+      await updateCompanyProfile({ logoUrl: processed });
+      setSavedBanner(true);
+      window.setTimeout(() => setSavedBanner(false), 3000);
     } catch (err) {
       setLogoError(err instanceof Error ? err.message : 'Unable to upload logo.');
     } finally {
@@ -83,10 +88,38 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const handleSizeSelect = async (sz: LogoSize) => {
+    if (!canEdit) return;
+    setLogoSize(sz);
+    setSaveError(null);
+    try {
+      await updateCompanyProfile({ logoSize: sz });
+      setSavedBanner(true);
+      window.setTimeout(() => setSavedBanner(false), 2500);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to update logo size.');
+    }
+  };
+
+  const handleResetLogo = async () => {
+    if (!canEdit) return;
+    setLogoUrl('/niltydesk-logo.png');
+    setLogoSize('md');
+    setSaveError(null);
+    try {
+      await updateCompanyProfile({ logoUrl: '/niltydesk-logo.png', logoSize: 'md' });
+      setSavedBanner(true);
+      window.setTimeout(() => setSavedBanner(false), 2500);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to reset logo.');
+    }
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit) return;
     setSaving(true);
+    setSaveError(null);
     try {
       await updateCompanyProfile({
         name,
@@ -104,6 +137,8 @@ export const SettingsPage: React.FC = () => {
       });
       setSavedBanner(true);
       window.setTimeout(() => setSavedBanner(false), 3000);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save organization profile.');
     } finally {
       setSaving(false);
     }
@@ -156,6 +191,11 @@ export const SettingsPage: React.FC = () => {
           <span>Organization logo, branding &amp; billing profile saved!</span>
         </div>
       )}
+      {saveError && (
+        <div className="px-4 py-3 rounded-xl bg-[#89043D]/10 border border-[#89043D]/30 text-[#89043D] text-xs font-semibold">
+          {saveError}
+        </div>
+      )}
 
       {/* Company Profile Form */}
       <form
@@ -197,10 +237,7 @@ export const SettingsPage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setLogoUrl('/niltydesk-logo.png');
-                    setLogoSize('md');
-                  }}
+                  onClick={handleResetLogo}
                   className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[#3D3A4B]/20 bg-white text-xs font-semibold text-[#3D3A4B] hover:bg-slate-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -236,7 +273,7 @@ export const SettingsPage: React.FC = () => {
                     key={sz}
                     type="button"
                     disabled={!canEdit}
-                    onClick={() => setLogoSize(sz)}
+                    onClick={() => handleSizeSelect(sz)}
                     className={`px-3 py-1 rounded-lg text-xs font-bold uppercase transition-colors ${
                       logoSize === sz
                         ? 'bg-[#1C3041] text-white shadow-sm'

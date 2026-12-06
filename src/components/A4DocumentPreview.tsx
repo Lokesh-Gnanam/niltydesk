@@ -58,10 +58,14 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
   notes,
 }) => {
   const isInvoice = docType === 'INVOICE';
-  const companyName = companyOverride?.name ?? org.name;
+  const companyName = companyOverride?.name?.trim() || org.name;
   const profile: CompanyProfile = {
     ...org.companyProfile,
-    ...companyOverride,
+    ...(companyOverride
+      ? Object.fromEntries(
+          Object.entries(companyOverride).filter(([, v]) => v !== undefined && v !== '')
+        )
+      : {}),
   };
 
   const logoSrc = profile.logoUrl || '/niltydesk-logo.png';
@@ -71,11 +75,11 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
 
   return (
     <div className="a4-sheet bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-lg overflow-hidden text-[#3D3A4B]">
-      {/* Top Navy & Crimson Accent Header */}
-      <div className="bg-[#1C3041] text-white px-7 py-6 border-b-4 border-[#89043D]">
+      {/* Top White High-Contrast Header with Crimson Accent Border */}
+      <div className="bg-white text-[#1C3041] px-7 py-6 border-b-4 border-[#89043D]">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-sm">
-            <div className="inline-flex items-center bg-white rounded-xl px-3.5 py-2 shadow-sm mb-3">
+            <div className="mb-3">
               <img
                 src={logoSrc}
                 alt={companyName}
@@ -83,19 +87,19 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
               />
             </div>
 
-            <h2 className="font-display font-extrabold text-lg tracking-tight text-white">
+            <h2 className="font-display font-extrabold text-lg tracking-tight text-[#1C3041]">
               {companyName}
             </h2>
             {profile.tagline && (
-              <p className="text-[11px] text-[#E3DFFF]/80 mt-0.5">{profile.tagline}</p>
+              <p className="text-[11px] text-[#3D3A4B]/80 mt-0.5">{profile.tagline}</p>
             )}
-            <div className="mt-2.5 text-[11px] text-white/75 space-y-0.5 leading-relaxed">
+            <div className="mt-2.5 text-[11px] text-[#3D3A4B] space-y-0.5 leading-relaxed">
               {profile.address && <div>{profile.address}</div>}
               <div>
                 {profile.email} {profile.phone ? `· ${profile.phone}` : ''}
               </div>
               {profile.gstin && (
-                <div className="text-[#E5E8B6] font-semibold">GSTIN: {profile.gstin}</div>
+                <div className="text-[#89043D] font-bold">GSTIN: {profile.gstin}</div>
               )}
             </div>
           </div>
@@ -104,14 +108,20 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
             <div className="inline-block px-3 py-1 rounded-md bg-[#89043D] text-white font-display font-bold text-xs uppercase tracking-widest mb-2">
               {documentBadgeTitle}
             </div>
-            <div className="font-display font-bold text-lg text-white">{docNumber}</div>
-            <div className="text-[11px] text-[#E3DFFF]/85 mt-1 space-y-0.5">
+            <div className="font-display font-bold text-lg text-[#1C3041]">{docNumber}</div>
+            <div className="text-[11px] text-[#3D3A4B] mt-1 space-y-0.5">
               <div>Issued: {formatShortDate(issueDate)}</div>
               <div>
                 {isInvoice ? 'Due Date' : 'Valid Until'}: {formatShortDate(dueDate)}
               </div>
               <div className="pt-1">
-                <span className="px-2 py-0.5 rounded bg-white/15 text-[10px] font-bold uppercase tracking-wider">
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                    status === 'PAID' || status === 'APPROVED' || status === 'CONVERTED'
+                      ? 'bg-[#E5E8B6] text-[#1C3041]'
+                      : 'bg-[#E3DFFF] text-[#1C3041]'
+                  }`}
+                >
                   {status}
                 </span>
               </div>

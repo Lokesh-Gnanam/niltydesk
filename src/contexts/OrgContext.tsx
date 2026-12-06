@@ -672,6 +672,14 @@ export const OrgProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...(name ? { name } : {}),
         companyProfile: nextProfile,
       });
+
+      const updatedOrg: Organization = {
+        ...activeOrg,
+        name: name ?? activeOrg.name,
+        companyProfile: nextProfile,
+      };
+      setFbActiveOrg(updatedOrg);
+      setFbOrgs((prev) => prev.map((o) => (o.id === activeOrg.id ? updatedOrg : o)));
     },
     [activeOrg, isDemoMode]
   );
