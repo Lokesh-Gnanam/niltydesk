@@ -39,8 +39,8 @@ export const NewTenantModal: React.FC<NewTenantModalProps> = ({ open, onClose })
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C3041]/55 backdrop-blur-sm">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C3041]/55 backdrop-blur-sm">
+      <div className="w-full max-w-md max-h-[92vh] overflow-y-auto bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-2xl">
         <div className="bg-[#1C3041] text-white px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Building2 className="w-5 h-5 text-[#E5E8B6]" />
@@ -80,7 +80,7 @@ export const NewTenantModal: React.FC<NewTenantModalProps> = ({ open, onClose })
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-[#1C3041] mb-1.5">
                 Subdomain *

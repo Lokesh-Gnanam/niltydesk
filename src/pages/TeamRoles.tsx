@@ -316,7 +316,70 @@ export const TeamRoles: React.FC<TeamRolesProps> = ({ onOpenNewOrgModal }) => {
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile User Cards */}
+        <div className="md:hidden divide-y divide-[#3D3A4B]/10">
+          {mergedUsers.map((entry) => {
+            const isSelf = entry.email.toLowerCase() === user?.email.toLowerCase();
+            return (
+              <div key={entry.email} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-[#1C3041] flex items-center gap-1.5 flex-wrap">
+                      <span className="truncate">{entry.name}</span>
+                      {entry.isSuperAdmin && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#89043D] text-white text-[9px] font-bold uppercase">
+                          SUPER ADMIN
+                        </span>
+                      )}
+                      {isSelf && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#E5E8B6] text-[#1C3041] text-[9px] font-bold uppercase">
+                          YOU
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[#3D3A4B]/75 break-all">
+                      {entry.email} · {entry.designation}
+                    </div>
+                  </div>
+                  <code className="px-2 py-0.5 rounded bg-[#E3DFFF]/60 text-[#1C3041] text-[10px] font-semibold shrink-0">
+                    {entry.orgId}
+                  </code>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <select
+                    value={entry.role}
+                    disabled={isSelf}
+                    onChange={(e) =>
+                      updateMemberRole(entry.email, e.target.value as MemberRole)
+                    }
+                    aria-label={`Role for ${entry.email}`}
+                    className="px-2.5 py-1.5 rounded-lg border border-[#3D3A4B]/20 bg-white text-xs font-bold text-[#1C3041] disabled:opacity-60"
+                  >
+                    {ALL_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {formatRoleLabel(r)}
+                      </option>
+                    ))}
+                  </select>
+
+                  {!isSelf && !entry.isSuperAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => revokeMemberAccess(entry.email)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-[#89043D] bg-[#89043D]/10 font-semibold"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Revoke</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-[#E3DFFF]/40 border-b border-[#3D3A4B]/15 text-[11px] uppercase tracking-wider text-[#3D3A4B] font-bold">

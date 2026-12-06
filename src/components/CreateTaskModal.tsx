@@ -58,8 +58,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ open, onClose 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C3041]/55 backdrop-blur-sm">
-      <div className="w-full max-w-lg bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C3041]/55 backdrop-blur-sm">
+      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-2xl">
         <div className="bg-[#1C3041] text-white px-6 py-4 flex items-center justify-between">
           <div>
             <h2 className="font-display font-bold text-base">Assign New Task</h2>
@@ -106,7 +106,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ open, onClose 
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="flex items-center gap-1.5 text-xs font-semibold text-[#1C3041] mb-1.5">
                 <Flag className="w-3.5 h-3.5 text-[#89043D]" />

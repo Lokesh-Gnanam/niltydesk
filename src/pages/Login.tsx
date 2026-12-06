@@ -75,14 +75,6 @@ export const Login: React.FC = () => {
       )}
 
       <div className="relative z-10 w-full max-w-[440px] animate-nilty-reveal">
-        {/* Top Accent Pill */}
-        <div className="flex justify-center mb-5">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 backdrop-blur-md border border-[#3D3A4B]/10 shadow-sm text-[11px] font-semibold text-[#1C3041]">
-            <span className="w-2 h-2 rounded-full bg-[#89043D] animate-pulse" />
-            <span>desk.nilty.vercel.app</span>
-          </div>
-        </div>
-
         {/* Premium Centered Sign-In Card */}
         <div className="bg-white/95 backdrop-blur-xl rounded-3xl border border-[#3D3A4B]/15 shadow-[0_24px_60px_-15px_rgba(28,48,65,0.16)] p-7 sm:p-9">
           <div className="flex flex-col items-center text-center mb-7 pb-6 border-b border-[#3D3A4B]/10">

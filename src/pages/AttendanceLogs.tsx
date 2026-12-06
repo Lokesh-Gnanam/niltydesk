@@ -56,10 +56,12 @@ export const AttendanceLogs: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs font-semibold text-[#1C3041]">
-            <Calendar className="w-4 h-4 text-[#89043D]" />
-            <span>Date:</span>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full sm:w-auto">
+          <label className="flex items-center justify-between sm:justify-start gap-2 text-xs font-semibold text-[#1C3041]">
+            <span className="inline-flex items-center gap-1.5">
+              <Calendar className="w-4 h-4 text-[#89043D]" />
+              <span>Date:</span>
+            </span>
             <input
               type="date"
               value={selectedDate}
@@ -71,7 +73,7 @@ export const AttendanceLogs: React.FC = () => {
             />
           </label>
 
-          <label className="flex items-center gap-2 text-xs font-semibold text-[#1C3041]">
+          <label className="flex items-center justify-between sm:justify-start gap-2 text-xs font-semibold text-[#1C3041]">
             <span>Month:</span>
             <input
               type="month"
@@ -83,7 +85,80 @@ export const AttendanceLogs: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-sm overflow-hidden">
+      {/* Mobile Member Cards */}
+      <div className="md:hidden space-y-3">
+        {memberStats.map(
+          ({ member, dayLog, dayMinutes, monthlyMinutes, totalAllTimeMinutes }) => (
+            <div
+              key={member.uid}
+              className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-4 shadow-sm space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="relative shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#1C3041] text-white text-xs font-bold flex items-center justify-center">
+                      {getInitials(member.name)}
+                    </div>
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
+                        member.isOnline ? 'bg-emerald-500' : 'bg-slate-300'
+                      }`}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-[#1C3041] truncate">
+                      {member.name}
+                    </div>
+                    <div className="text-[11px] text-[#3D3A4B]/70 truncate">
+                      {formatRoleLabel(member.role)} · {member.designation}
+                    </div>
+                  </div>
+                </div>
+                {member.isOnline ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E5E8B6] text-[#1C3041] font-semibold text-[10px] shrink-0">
+                    <Wifi className="w-3 h-3" />
+                    Online
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-[#3D3A4B]/70 font-medium text-[10px] shrink-0">
+                    <WifiOff className="w-3 h-3" />
+                    Offline
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 p-3 rounded-xl bg-[#E3DFFF]/30 text-xs">
+                <div>
+                  <div className="text-[10px] text-[#3D3A4B]/70">First Login</div>
+                  <div className="font-semibold text-[#1C3041]">
+                    {dayLog ? formatTimeOnly(dayLog.firstLoginAt) : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-[#3D3A4B]/70">Logged ({selectedDate})</div>
+                  <div className="font-bold text-[#1C3041]">
+                    {formatMinutesToHours(dayMinutes)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-[#3D3A4B]/70">Month ({selectedMonth})</div>
+                  <div className="font-bold text-[#1C3041]">
+                    {formatMinutesToHours(monthlyMinutes)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-[#3D3A4B]/70">Total Hours</div>
+                  <div className="font-bold text-[#89043D]">
+                    {formatMinutesToHours(totalAllTimeMinutes)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
+        )}
+      </div>
+
+      <div className="hidden md:block bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -186,7 +261,80 @@ export const AttendanceLogs: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-sm overflow-hidden">
+      {/* Mobile Member Cards */}
+      <div className="md:hidden space-y-3">
+        {memberStats.map(
+          ({ member, dayLog, dayMinutes, monthlyMinutes, totalAllTimeMinutes }) => (
+            <div
+              key={member.uid}
+              className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-4 shadow-sm space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="relative shrink-0">
+                    <div className="w-9 h-9 rounded-full bg-[#1C3041] text-white text-xs font-bold flex items-center justify-center">
+                      {getInitials(member.name)}
+                    </div>
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
+                        member.isOnline ? 'bg-emerald-500' : 'bg-slate-300'
+                      }`}
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-[#1C3041] truncate">
+                      {member.name}
+                    </div>
+                    <div className="text-[11px] text-[#3D3A4B]/70 truncate">
+                      {formatRoleLabel(member.role)} · {member.designation}
+                    </div>
+                  </div>
+                </div>
+                {member.isOnline ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#E5E8B6] text-[#1C3041] font-semibold text-[10px] shrink-0">
+                    <Wifi className="w-3 h-3" />
+                    Online
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-[#3D3A4B]/70 font-medium text-[10px] shrink-0">
+                    <WifiOff className="w-3 h-3" />
+                    Offline
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 p-3 rounded-xl bg-[#E3DFFF]/30 text-xs">
+                <div>
+                  <div className="text-[10px] text-[#3D3A4B]/70">First Login</div>
+                  <div className="font-semibold text-[#1C3041]">
+                    {dayLog ? formatTimeOnly(dayLog.firstLoginAt) : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-[#3D3A4B]/70">Logged ({selectedDate})</div>
+                  <div className="font-bold text-[#1C3041]">
+                    {formatMinutesToHours(dayMinutes)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-[#3D3A4B]/70">Month ({selectedMonth})</div>
+                  <div className="font-bold text-[#1C3041]">
+                    {formatMinutesToHours(monthlyMinutes)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-[#3D3A4B]/70">Total Hours</div>
+                  <div className="font-bold text-[#89043D]">
+                    {formatMinutesToHours(totalAllTimeMinutes)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )
+        )}
+      </div>
+
+      <div className="hidden md:block bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-sm overflow-hidden">
         <div className="px-5 py-3.5 border-b border-[#3D3A4B]/10 flex items-center justify-between">
           <h3 className="font-display font-bold text-sm text-[#1C3041]">
             Login &amp; Session Audit Log ({selectedMonth})

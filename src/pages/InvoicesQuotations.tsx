@@ -602,7 +602,7 @@ export const InvoicesQuotations: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       type="text"
                       value={companyOverride.name ?? activeOrg.name}
@@ -687,7 +687,7 @@ export const InvoicesQuotations: React.FC = () => {
               </select>
 
               {showClientOverride && clientOverride && (
-                <div className="grid grid-cols-2 gap-2 p-3 rounded-xl bg-[#E3DFFF]/20 border border-[#3D3A4B]/15">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3 rounded-xl bg-[#E3DFFF]/20 border border-[#3D3A4B]/15">
                   <input
                     type="text"
                     value={clientOverride.companyName}
@@ -850,7 +850,7 @@ export const InvoicesQuotations: React.FC = () => {
                       className="w-full px-2.5 py-1.5 rounded-lg border border-[#3D3A4B]/20 text-[11px] bg-white resize-none"
                     />
 
-                    <div className="grid grid-cols-5 gap-1.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                       <div>
                         <span className="block text-[10px] text-[#3D3A4B]/70 mb-0.5">
                           HSN/SAC
@@ -921,7 +921,7 @@ export const InvoicesQuotations: React.FC = () => {
             </div>
 
             {/* Tax Label, Discount & Footer Controls */}
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-[11px] font-semibold text-[#1C3041] mb-1">
                   Tax Label

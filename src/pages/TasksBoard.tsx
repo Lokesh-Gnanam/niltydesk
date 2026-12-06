@@ -89,9 +89,9 @@ export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 flex-1">
-          <div className="relative min-w-[220px] flex-1 max-w-xs">
+      <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 flex-1">
+          <div className="relative w-full sm:min-w-[220px] sm:flex-1 sm:max-w-xs">
             <Search className="w-4 h-4 text-[#3D3A4B]/50 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -106,7 +106,7 @@ export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
             value={filterAssignee}
             onChange={(e) => setFilterAssignee(e.target.value)}
             aria-label="Filter tasks by assignee"
-            className="px-3 py-2 rounded-xl border border-[#3D3A4B]/20 text-xs font-medium bg-white text-[#1C3041] focus:outline-none focus:ring-2 focus:ring-[#89043D]/25"
+            className="w-full sm:w-auto px-3 py-2 rounded-xl border border-[#3D3A4B]/20 text-xs font-medium bg-white text-[#1C3041] focus:outline-none focus:ring-2 focus:ring-[#89043D]/25"
           >
             <option value="ALL">All Assignees</option>
             {members.map((m) => (
@@ -117,9 +117,9 @@ export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
           </select>
 
           <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E3DFFF]/60 text-[11px] font-medium text-[#1C3041]">
-            <Lock className="w-3.5 h-3.5 text-[#89043D]" />
+            <Lock className="w-3.5 h-3.5 text-[#89043D] shrink-0" />
             <span>
-              Strict Lock Active: You can move{' '}
+              Strict Lock: Move{' '}
               <strong>{isCEO ? 'all tasks (CEO)' : 'only tasks assigned to you'}</strong>
             </span>
           </div>
@@ -129,7 +129,7 @@ export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
           <button
             type="button"
             onClick={onOpenCreateTask}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#89043D] hover:bg-[#6f0331] text-white text-xs font-semibold shadow-sm transition-colors"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#89043D] hover:bg-[#6f0331] text-white text-xs font-semibold shadow-sm transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>Assign Task</span>
@@ -152,7 +152,7 @@ export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
             return (
               <div
                 key={col.id}
-                className="bg-white/75 backdrop-blur-md rounded-2xl border border-[#3D3A4B]/15 shadow-sm flex flex-col min-h-[480px]"
+                className="bg-white/75 backdrop-blur-md rounded-2xl border border-[#3D3A4B]/15 shadow-sm flex flex-col min-h-[160px] lg:min-h-[480px]"
               >
                 <div className="px-4 py-3.5 border-b border-[#3D3A4B]/10 flex items-center justify-between">
                   <div>
@@ -274,6 +274,26 @@ export const TasksBoard: React.FC<TasksBoardProps> = ({ onOpenCreateTask }) => {
                                     <span>{formatShortDate(task.dueDate)}</span>
                                   </div>
                                 </div>
+
+                                {unlocked && (
+                                  <div className="mt-2.5 pt-2.5 border-t border-[#3D3A4B]/10 lg:hidden flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-semibold text-[#3D3A4B]/70">
+                                      Move Stage:
+                                    </span>
+                                    <select
+                                      value={task.status}
+                                      onChange={(e) =>
+                                        moveTaskStatus(task.id, e.target.value as TaskStatus)
+                                      }
+                                      aria-label={`Change status for ${task.title}`}
+                                      className="px-2 py-1 rounded-lg border border-[#3D3A4B]/20 bg-[#E3DFFF]/40 text-[11px] font-bold text-[#1C3041]"
+                                    >
+                                      <option value="TODO">To Do</option>
+                                      <option value="IN_WORKING">In Working</option>
+                                      <option value="COMPLETED">Completed</option>
+                                    </select>
+                                  </div>
+                                )}
 
                                 {isCompleted && task.completedAt && (
                                   <div className="mt-2 pt-2 border-t border-[#3D3A4B]/10 text-[10px] text-[#1C3041]/75 flex items-center justify-between">

@@ -5,6 +5,7 @@ import { useSessionTracker } from './hooks/useSessionTracker';
 import { ActiveTab } from './types';
 import { DemoBanner } from './components/DemoBanner';
 import { NiltyLoader } from './components/NiltyLoader';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { CreateTaskModal } from './components/CreateTaskModal';
@@ -41,7 +42,7 @@ const WorkspaceShell: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#E3DFFF]/30">
+    <div className="min-h-screen flex flex-col bg-[#E3DFFF]/30 overflow-x-hidden">
       <DemoBanner />
 
       <div className="flex flex-1 min-h-0">
@@ -65,7 +66,7 @@ const WorkspaceShell: React.FC = () => {
             onQuickCreateDoc={() => setActiveTab('documents')}
           />
 
-          <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
+          <main className="flex-1 p-3.5 sm:p-6 pb-24 lg:pb-6 max-w-[1600px] w-full mx-auto">
             {activeTab === 'dashboard' && <Dashboard onNavigate={setActiveTab} />}
             {activeTab === 'tasks' && (
               <TasksBoard onOpenCreateTask={() => setCreateTaskOpen(true)} />
@@ -80,6 +81,8 @@ const WorkspaceShell: React.FC = () => {
           </main>
         </div>
       </div>
+
+      <MobileBottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
 
       <CreateTaskModal
         open={createTaskOpen}

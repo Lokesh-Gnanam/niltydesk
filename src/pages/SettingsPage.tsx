@@ -153,7 +153,7 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="max-w-4xl space-y-6">
       {/* Tenant Identity Card */}
-      <div className="bg-[#1C3041] text-white rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+      <div className="bg-[#1C3041] text-white rounded-2xl p-4 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-sm">
         <div className="flex items-center gap-4">
           <div className="bg-white rounded-xl px-3.5 py-2 shadow-sm shrink-0">
             <img
@@ -200,7 +200,7 @@ export const SettingsPage: React.FC = () => {
       {/* Company Profile Form */}
       <form
         onSubmit={handleSave}
-        className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-6 shadow-sm space-y-6"
+        className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-4 sm:p-6 shadow-sm space-y-6"
       >
         {/* Company Logo Upload & Size Customization */}
         <div className="p-5 rounded-2xl bg-[#E3DFFF]/30 border border-[#3D3A4B]/15 space-y-4">
@@ -265,9 +265,9 @@ export const SettingsPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
               <span className="text-xs font-semibold text-[#1C3041]">Document Logo Size:</span>
-              <div className="inline-flex p-1 rounded-xl bg-[#E3DFFF]/50">
+              <div className="grid grid-cols-3 sm:inline-flex p-1 rounded-xl bg-[#E3DFFF]/50">
                 {(['sm', 'md', 'lg'] as const).map((sz) => (
                   <button
                     key={sz}

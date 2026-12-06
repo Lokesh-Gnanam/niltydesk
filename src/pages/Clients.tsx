@@ -86,9 +86,9 @@ export const Clients: React.FC = () => {
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 flex-1">
-          <div className="relative min-w-[220px] flex-1 max-w-xs">
+      <div className="bg-white rounded-2xl border border-[#3D3A4B]/15 p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 flex-1">
+          <div className="relative w-full sm:min-w-[220px] sm:flex-1 sm:max-w-xs">
             <Search className="w-4 h-4 text-[#3D3A4B]/50 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -99,7 +99,7 @@ export const Clients: React.FC = () => {
             />
           </div>
 
-          <div className="inline-flex p-1 rounded-xl bg-[#E3DFFF]/50">
+          <div className="grid grid-cols-3 sm:inline-flex p-1 rounded-xl bg-[#E3DFFF]/50">
             {(['ALL', 'ONGOING', 'SETTLED'] as const).map((tab) => (
               <button
                 key={tab}
@@ -123,7 +123,7 @@ export const Clients: React.FC = () => {
             setEditingClient(null);
             setClientModalOpen(true);
           }}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#89043D] hover:bg-[#6f0331] text-white text-xs font-semibold shadow-sm"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#89043D] hover:bg-[#6f0331] text-white text-xs font-semibold shadow-sm"
         >
           <Plus className="w-4 h-4" />
           <span>Add Client</span>

@@ -76,8 +76,8 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
   return (
     <div className="a4-sheet bg-white rounded-2xl border border-[#3D3A4B]/15 shadow-lg overflow-hidden text-[#3D3A4B]">
       {/* Top White High-Contrast Header with Crimson Accent Border */}
-      <div className="bg-white text-[#1C3041] px-7 py-6 border-b-4 border-[#89043D]">
-        <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="bg-white text-[#1C3041] px-4 sm:px-7 py-5 sm:py-6 border-b-4 border-[#89043D]">
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="max-w-sm">
             <div className="mb-3">
               <img
@@ -93,7 +93,7 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
             {profile.tagline && (
               <p className="text-[11px] text-[#3D3A4B]/80 mt-0.5">{profile.tagline}</p>
             )}
-            <div className="mt-2.5 text-[11px] text-[#3D3A4B] space-y-0.5 leading-relaxed">
+            <div className="mt-2.5 text-[11px] text-[#3D3A4B] space-y-0.5 leading-relaxed break-words">
               {profile.address && <div>{profile.address}</div>}
               <div>
                 {profile.email} {profile.phone ? `· ${profile.phone}` : ''}
@@ -104,7 +104,7 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
             </div>
           </div>
 
-          <div className="text-right">
+          <div className="text-left sm:text-right">
             <div className="inline-block px-3 py-1 rounded-md bg-[#89043D] text-white font-display font-bold text-xs uppercase tracking-widest mb-2">
               {documentBadgeTitle}
             </div>
@@ -131,7 +131,7 @@ export const A4DocumentPreview: React.FC<A4DocumentPreviewProps> = ({
       </div>
 
       {/* Body */}
-      <div className="p-7 space-y-6">
+      <div className="p-4 sm:p-7 space-y-5 sm:space-y-6">
         {/* Bill To Block */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-[#E3DFFF]/30 border border-[#3D3A4B]/10">
           <div>
